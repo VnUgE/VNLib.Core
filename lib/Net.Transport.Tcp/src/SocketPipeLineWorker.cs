@@ -458,7 +458,7 @@ namespace VNLib.Net.Transport.Tcp
                 //Get a new buffer span, as large as the data to copy
                 Span<byte> dest = writer.GetSpan(dataToCopy);
 
-                //Copy data to the buffer at the new position (attempt to use hardware acceleration)
+                //Copy data to the buffer at the new position
                 MemoryUtil.Memmove(
                     src: in srcRef,
                     srcOffset: written,
