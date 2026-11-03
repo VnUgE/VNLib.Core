@@ -23,6 +23,7 @@
 */
 
 using System;
+using System.Runtime.CompilerServices;
 using System.Runtime.Intrinsics;
 
 using Microsoft.VisualStudio.TestTools.UnitTesting;
@@ -37,6 +38,64 @@ namespace VNLib.Utils.Memory.Tests
     [TestClass]
     public class CopyUtilCoreTests
     {
+        /// <summary>
+        /// Tests that memmove rejects null source and destination references
+        /// with an <see cref="ArgumentNullException"/>, even when the element
+        /// count is zero, because validation runs before the zero-count
+        /// early return.
+        /// </summary>
+        [TestMethod]
+        public void Memmove_NullRefs_ThrowsArgumentNullException()
+        {
+            byte src = 0, dst = 0;
+
+            Assert.ThrowsExactly<ArgumentNullException>(() =>
+                MemoryUtil.Memmove(in Unsafe.NullRef<byte>(), 0, ref dst, 0, 1)
+            );
+
+            Assert.ThrowsExactly<ArgumentNullException>(() =>
+                MemoryUtil.Memmove(in src, 0, ref Unsafe.NullRef<byte>(), 0, 1)
+            );
+
+            // Null refs even with count == 0 still throws
+            Assert.ThrowsExactly<ArgumentNullException>(() =>
+                MemoryUtil.Memmove(in Unsafe.NullRef<byte>(), 0, ref dst, 0, 0)
+            );
+
+            Assert.ThrowsExactly<ArgumentNullException>(() =>
+                MemoryUtil.Memmove(in src, 0, ref Unsafe.NullRef<byte>(), 0, 0)
+            );
+        }
+
+        /// <summary>
+        /// Tests that small memmove rejects null source and destination
+        /// references with an <see cref="ArgumentNullException"/>, even when
+        /// the element count is zero, because validation runs before the
+        /// zero-count early return.
+        /// </summary>
+        [TestMethod]
+        public void SmallMemmove_NullRefs_ThrowsArgumentNullException()
+        {
+            byte src = 0, dst = 0;
+
+            Assert.ThrowsExactly<ArgumentNullException>(() =>
+                MemoryUtil.SmallMemmove(in Unsafe.NullRef<byte>(), 0, ref dst, 0, 1)
+            );
+
+            Assert.ThrowsExactly<ArgumentNullException>(() =>
+                MemoryUtil.SmallMemmove(in src, 0, ref Unsafe.NullRef<byte>(), 0, 1)
+            );
+
+            // Null refs even with count == 0 still throws
+            Assert.ThrowsExactly<ArgumentNullException>(() =>
+                MemoryUtil.SmallMemmove(in Unsafe.NullRef<byte>(), 0, ref dst, 0, 0)
+             );
+
+            Assert.ThrowsExactly<ArgumentNullException>(() =>
+                MemoryUtil.SmallMemmove(in src, 0, ref Unsafe.NullRef<byte>(), 0, 0)
+            );
+        }
+
         /// <summary>
         /// Tests that memmove with zero length is a no-op and does not
         /// corrupt surrounding memory.
