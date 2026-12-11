@@ -262,8 +262,8 @@ jobs:
         git clone @server_url@/@project_path@ --branch @branch@ @project_name@
         cd @project_name@/ci/agents
 
-        mise trust agents-mise.toml
-        mise go-task pr-new
+        mise trust mise.toml
+        mise pr-review
     runAs: 0:0
     envVars:
     - name: OCR_LLM_URL
@@ -272,8 +272,6 @@ jobs:
       value: '@secret:review-llm-token@'
     - name: OCR_LLM_MODEL
       value: vn-ci-review-agent
-    - name: MISE_OVERRIDE_CONFIG_FILENAMES
-      value: agents-mise.toml
     useTTY: true
     condition: SUCCESSFUL
     optional: false
