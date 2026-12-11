@@ -1620,7 +1620,7 @@ namespace VNLib.Utils.Memory
         /// <typeparam name="T"></typeparam>
         /// <param name="address">The address of the beginning of the memory sequence</param>
         /// <param name="size">The size of the sequence</param>
-        /// <returns>The span pointing to the memory at the supplied addres</returns>
+        /// <returns>The span pointing to the memory at the supplied address</returns>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public static Span<T> GetSpan<T>(IntPtr address, int size) 
             => new(address.ToPointer(), size);

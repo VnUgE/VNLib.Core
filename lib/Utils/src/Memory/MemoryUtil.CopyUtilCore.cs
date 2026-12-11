@@ -77,11 +77,12 @@ namespace VNLib.Utils.Memory
              * Why does this function exist? For centralized memmove operations primarily.
              * 
              * When the block is known to be small, all of the branches in memmove can be
-             * a lot of overhead including the possibility of Avx2 being used for really
-             * small blocks if they are aligned. If the block is known to be small, we
+             * a lot of overhead including the possibility of the vector copy being used
+             * or the memmove delegate call. If the block is known to be small, we
              * can just skip all of that and use the fastest method for small blocks,
-             * which is currently the Unsafe.CopyBlock method. It is intrinsic to 
-             * the CLR at the moment.
+             * which is currently the Unsafe.CopyBlockUnaligned method. It is intrinsic 
+             * to the CLR at the moment and the JIT lowers cpblk to a memmove, so 
+             * overlapping regions are handled correctly.
              */
 
             /// <summary>
@@ -94,8 +95,8 @@ namespace VNLib.Utils.Memory
             [MethodImpl(MethodImplOptions.AggressiveInlining)]
             public static void SmallMemmove(ref readonly byte srcByte, ref byte dstByte, uint byteCount)
             {
-                Debug.Assert(!Unsafe.IsNullRef(in srcByte), "Null source reference passed to MemmoveByRef");
-                Debug.Assert(!Unsafe.IsNullRef(in dstByte), "Null destination reference passed to MemmoveByRef");
+                Debug.Assert(!Unsafe.IsNullRef(in srcByte), "Null source reference passed to SmallMemmove");
+                Debug.Assert(!Unsafe.IsNullRef(in dstByte), "Null destination reference passed to SmallMemmove");
 
                 Unsafe.CopyBlockUnaligned(ref dstByte, in srcByte, byteCount);
             }
@@ -103,8 +104,8 @@ namespace VNLib.Utils.Memory
             [MethodImpl(MethodImplOptions.AggressiveInlining | MethodImplOptions.AggressiveOptimization)]
             public static void Memmove(ref readonly byte srcByte, ref byte dstByte, nuint byteCount)
             {
-                Debug.Assert(!Unsafe.IsNullRef(in srcByte), "Null source reference passed to MemmoveByRef");
-                Debug.Assert(!Unsafe.IsNullRef(in dstByte), "Null destination reference passed to MemmoveByRef");
+                Debug.Assert(!Unsafe.IsNullRef(in srcByte), "Null source reference passed to Memmove");
+                Debug.Assert(!Unsafe.IsNullRef(in dstByte), "Null destination reference passed to Memmove");
 
                 if (byteCount == 1)
                 {
