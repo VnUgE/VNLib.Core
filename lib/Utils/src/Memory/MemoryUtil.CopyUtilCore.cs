@@ -1,4 +1,4 @@
-﻿/*
+/*
 * Copyright (c) 2026 Vaughn Nugent
 * 
 * Library: VNLib
@@ -92,7 +92,7 @@ namespace VNLib.Utils.Memory
             /// <param name="srcByte">A reference to the first byte in the source sequence</param>
             /// <param name="dstByte">A reference to the first byte in the target sequence</param>
             /// <param name="byteCount">The number of bytes to copy</param>
-            [MethodImpl(MethodImplOptions.AggressiveInlining)]
+            [MethodImpl(MethodImplOptions.AggressiveInlining | MethodImplOptions.AggressiveOptimization)]
             public static void SmallMemmove(ref readonly byte srcByte, ref byte dstByte, uint byteCount)
             {
                 Debug.Assert(!Unsafe.IsNullRef(in srcByte), "Null source reference passed to SmallMemmove");
@@ -178,6 +178,10 @@ namespace VNLib.Utils.Memory
                 [MethodImpl(MethodImplOptions.AggressiveInlining | MethodImplOptions.AggressiveOptimization)]
                 public static void Copy(ref readonly byte src, ref byte dst, nuint byteCount)
                 {
+                    Debug.Assert(_supported, "Vector256 acceleration is not supported on this platform");
+                    Debug.Assert(byteCount >= _alignment, "Block size is below the minimum required by this copy strategy");
+                    Debug.Assert(!RegionsOverlap(in src, in dst, byteCount), "Vector copy is a memcpy and is not safe for overlapping regions");
+
                     const nuint Unroll    = 4;  // Matches the number of vectors unrolled in the main loop.
                     nuint ptrOffset       = 0;
                     nuint totalVectors    = byteCount / _alignment;
