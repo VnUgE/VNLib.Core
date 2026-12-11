@@ -39,7 +39,7 @@ namespace VNLib.Utils.Memory
 {
 
     /// <summary>
-    /// Provides optimized cross-platform maanged/umanaged safe/unsafe memory operations
+    /// Provides optimized cross-platform managed/unmanaged safe/unsafe memory operations
     /// </summary>
     [SecurityCritical]
     [ComVisible(false)]
@@ -243,7 +243,7 @@ namespace VNLib.Utils.Memory
         }
 
         /// <summary>
-        /// Zeros a block of memory of umanged type.  If Windows is detected at runtime, calls RtlSecureZeroMemory Win32 function
+        /// Zeros a block of memory of unmanaged type.  If Windows is detected at runtime, calls RtlSecureZeroMemory Win32 function
         /// </summary>
         /// <typeparam name="T">Unmanaged datatype</typeparam>
         /// <param name="block">Block of memory to be cleared</param>
@@ -262,7 +262,7 @@ namespace VNLib.Utils.Memory
         }
 
         /// <summary>
-        /// Zeros a block of memory of umanged type.  If Windows is detected at runtime, calls RtlSecureZeroMemory Win32 function
+        /// Zeros a block of memory of unmanaged type.  If Windows is detected at runtime, calls RtlSecureZeroMemory Win32 function
         /// </summary>
         /// <typeparam name="T">Unmanaged datatype</typeparam>
         /// <param name="block">Block of memory to be cleared</param>
@@ -733,7 +733,7 @@ namespace VNLib.Utils.Memory
 
 
         /// <summary>
-        /// Copies data from source memory to destination memory of an umanged data type
+        /// Copies data from source memory to destination memory of an unmanaged data type
         /// </summary>
         /// <typeparam name="T">Unmanaged type</typeparam>
         /// <param name="source">Source data <see cref="ReadOnlySpan{T}"/></param>
@@ -760,13 +760,12 @@ namespace VNLib.Utils.Memory
             CopyUtilCore.Memmove(
                 srcByte: ref Refs.AsByte(source, (nuint)sourceOffset),
                 dstByte: ref Refs.AsByte(dest, destOffset),
-                byteCount: ByteCount<T>((uint)count),
-                forceAcceleration: false
+                byteCount: ByteCount<T>((uint)count)
             );
         }
 
         /// <summary>
-        /// Copies data from source memory to destination memory of an umanged data type
+        /// Copies data from source memory to destination memory of an unmanaged data type
         /// </summary>
         /// <typeparam name="T">Unmanaged type</typeparam>
         /// <param name="source">Source data <see cref="ReadOnlyMemory{T}"/></param>
@@ -792,11 +791,11 @@ namespace VNLib.Utils.Memory
             RMemCopyHandle<T> src = new(source, (nuint)sourceOffset);
             MemhandleCopyHandle<T> dst = new(dest, destOffset);
 
-            MemmoveInternal<T, RMemCopyHandle<T>, MemhandleCopyHandle<T>>(in src, in dst, (nuint)count, forceAcceleration: false);
+            MemmoveInternal<T, RMemCopyHandle<T>, MemhandleCopyHandle<T>>(in src, in dst, (nuint)count);
         }
 
         /// <summary>
-        /// Copies data from source memory to destination memory of an umanged data type
+        /// Copies data from source memory to destination memory of an unmanaged data type
         /// </summary>
         /// <typeparam name="T">Unmanaged type</typeparam>
         /// <param name="source">Source data <see cref="MemoryHandle{T}"/></param>
@@ -826,13 +825,12 @@ namespace VNLib.Utils.Memory
             CopyUtilCore.Memmove(
                 srcByte: ref Refs.AsByte(source, (nuint)sourceOffset), 
                 dstByte: ref Refs.AsByte(dest, (nuint)destOffset),
-                byteCount: ByteCount<T>((uint)count),
-                forceAcceleration: false
+                byteCount: ByteCount<T>((uint)count)
             );
         }
 
         /// <summary>
-        /// Copies data from source memory to destination memory of an umanged data type
+        /// Copies data from source memory to destination memory of an unmanaged data type
         /// </summary>
         /// <typeparam name="T">Unmanaged type</typeparam>
         /// <param name="source">Source data <see cref="MemoryHandle{T}"/></param>
@@ -860,11 +858,11 @@ namespace VNLib.Utils.Memory
             MemhandleCopyHandle<T> src = new(source, (nuint)sourceOffset);
             WMemCopyHandle<T> dst = new(dest, (nuint)destOffset);
 
-            MemmoveInternal<T, MemhandleCopyHandle<T>, WMemCopyHandle<T>>(in src, in dst, (nuint)count, forceAcceleration: false);
+            MemmoveInternal<T, MemhandleCopyHandle<T>, WMemCopyHandle<T>>(in src, in dst, (nuint)count);
         }
 
         /// <summary>
-        /// Copies data from source memory to destination memory of an umanged data type 
+        /// Copies data from source memory to destination memory of an unmanaged data type 
         /// using references for blocks smaller than <see cref="UInt32.MaxValue"/> and 
         /// pinning for larger blocks
         /// </summary>
@@ -890,7 +888,7 @@ namespace VNLib.Utils.Memory
             MemhandleCopyHandle<T> src = new(source, sourceOffset);
             MemhandleCopyHandle<T> dst = new(dest, destOffset);
 
-            MemmoveInternal<T, MemhandleCopyHandle<T>, MemhandleCopyHandle<T>>(in src, in dst, count, forceAcceleration: false);
+            MemmoveInternal<T, MemhandleCopyHandle<T>, MemhandleCopyHandle<T>>(in src, in dst, count);
         }
 
         /// <summary>
@@ -919,7 +917,7 @@ namespace VNLib.Utils.Memory
             MemhandleCopyHandle<T> src = new(source, sourceOffset);
             ArrayCopyHandle<T> dst = new(dest, destOffset);
 
-            MemmoveInternal<T, MemhandleCopyHandle<T>, ArrayCopyHandle<T>>(in src, in dst, count, forceAcceleration: false);
+            MemmoveInternal<T, MemhandleCopyHandle<T>, ArrayCopyHandle<T>>(in src, in dst, count);
         }
 
         /// <summary>
@@ -931,7 +929,7 @@ namespace VNLib.Utils.Memory
         /// <param name="source">The source memory handle to copy data from</param>
         /// <param name="sourceOffset">The element offset to begin reading from</param>
         /// <param name="dest">The destination array to write data to</param>
-        /// <param name="destOffset">The detination element offset</param>
+        /// <param name="destOffset">The destination element offset</param>
         /// <param name="count">The number of elements to copy</param>
         /// <exception cref="ArgumentNullException"></exception>
         /// <exception cref="ArgumentOutOfRangeException"></exception>
@@ -948,7 +946,7 @@ namespace VNLib.Utils.Memory
             ArrayCopyHandle<T> ach = new(source, sourceOffset);
             MemhandleCopyHandle<T> mch = new(dest, destOffset);
 
-            MemmoveInternal<T, ArrayCopyHandle<T>, MemhandleCopyHandle<T>>(in ach, in mch, count, forceAcceleration: false);
+            MemmoveInternal<T, ArrayCopyHandle<T>, MemhandleCopyHandle<T>>(in ach, in mch, count);
         }
 
         /// <summary>
@@ -959,7 +957,7 @@ namespace VNLib.Utils.Memory
         /// <param name="source">The source memory handle to copy data from</param>
         /// <param name="sourceOffset">The element offset to begin reading from</param>
         /// <param name="dest">The destination array to write data to</param>
-        /// <param name="destOffset">The detination element offset</param>
+        /// <param name="destOffset">The destination element offset</param>
         /// <param name="count">The number of elements to copy</param>
         public static void CopyArray<T>(T[] source, nuint sourceOffset, T[] dest, nuint destOffset, nuint count)
             where T : unmanaged
@@ -977,7 +975,7 @@ namespace VNLib.Utils.Memory
             ArrayCopyHandle<T> srcH = new(source, sourceOffset);
             ArrayCopyHandle<T> dstH = new(dest, destOffset);
 
-            MemmoveInternal<T, ArrayCopyHandle<T>, ArrayCopyHandle<T>>(in srcH, in dstH, count, forceAcceleration: false);
+            MemmoveInternal<T, ArrayCopyHandle<T>, ArrayCopyHandle<T>>(in srcH, in dstH, count);
         }
 
         /// <summary>
@@ -1019,7 +1017,7 @@ namespace VNLib.Utils.Memory
 
         /// <summary>
         /// Low level api for copying data from source memory to destination memory of an
-        /// umanged data type. Pointers to src and dst may be overlapping regions of memory.
+        /// unmanaged data type. Pointers to src and dst may be overlapping regions of memory.
         /// </summary>
         /// <remarks>
         /// WARNING: It's not possible to do bounds checking when using references. Be sure you 
@@ -1028,7 +1026,7 @@ namespace VNLib.Utils.Memory
         /// <typeparam name="T">The unmanaged or structure type to copy</typeparam>
         /// <param name="src">A reference to the source data to copy from</param>
         /// <param name="srcOffset">The offset (in elements) from the reference to begin the copy from</param>
-        /// <param name="dst">The detination</param>
+        /// <param name="dst">The destination buffer</param>
         /// <param name="dstOffset"></param>
         /// <param name="elementCount"></param>
         /// <exception cref="ArgumentException"></exception>
@@ -1046,22 +1044,18 @@ namespace VNLib.Utils.Memory
             CopyUtilCore.Memmove(
                 srcByte: in Refs.AsByteR(in src, srcOffset),
                 dstByte: ref Refs.AsByte(ref dst, dstOffset),
-                byteCount: ByteCount<T>(elementCount),
-                forceAcceleration: false
+                byteCount: ByteCount<T>(elementCount)
             );
         }
 
         /// <summary>
         /// Low level api for copying data from source memory to destination memory of an
-        /// umanged data type. This call attempts to force hadrware acceleration if supported.
-        /// Pointers to src and dst may be overlapping regions of memory.
+        /// unmanaged data type. Pointers to src and dst may be overlapping regions of memory.
         /// <para>
-        /// Understand that using this function attempts to force hardware acceleration, which 
-        /// may hurt performance if the data is not large enough to justify the overhead.
-        /// </para>
-        /// <para>
-        /// If the <see cref="Avx.IsSupported"/> flag is false, this function will fallback to
-        /// the default method used by <see cref="Memmove{T}(ref readonly T, nuint, ref T, nuint, nuint)"/>
+        /// Hardware acceleration is now applied automatically by
+        /// <see cref="Memmove{T}(ref readonly T, nuint, ref T, nuint, nuint)"/> and can no longer
+        /// be forced, so this method is deprecated and simply forwards to
+        /// <see cref="Memmove{T}(ref readonly T, nuint, ref T, nuint, nuint)"/>.
         /// </para>
         /// </summary>
         /// <remarks>
@@ -1071,30 +1065,24 @@ namespace VNLib.Utils.Memory
         /// <typeparam name="T">The unmanaged or structure type to copy</typeparam>
         /// <param name="src">A reference to the source data to copy from</param>
         /// <param name="srcOffset">The offset (in elements) from the reference to begin the copy from</param>
-        /// <param name="dst">The detination</param>
+        /// <param name="dst">The destination</param>
         /// <param name="dstOffset"></param>
         /// <param name="elementCount"></param>
         /// <exception cref="ArgumentException"></exception>
         /// <exception cref="ArgumentNullException"></exception>
+        [Obsolete("Acceleration is now automatic and cannot be forced. Use Memmove() instead")]
         public static void AcceleratedMemmove<T>(ref readonly T src, nuint srcOffset, ref T dst, nuint dstOffset, nuint elementCount) where T : struct
         {
-            ThrowIfNullRef(in src, nameof(src));
-            ThrowIfNullRef(in dst, nameof(dst));
-
-            if(elementCount == 0)
-            {
-                return;
-            }
-
-            CopyUtilCore.Memmove(
-                srcByte: in Refs.AsByteR(in src, srcOffset),
-                dstByte: ref Refs.AsByte(ref dst, dstOffset),
-                byteCount: ByteCount<T>(elementCount),
-                forceAcceleration: CopyUtilCore.IsHwAccelerationSupported
+            Memmove(
+                src: in src,
+                srcOffset: srcOffset,
+                dst: ref dst,
+                dstOffset: dstOffset,
+                elementCount: elementCount
             );
         }
 
-        private static void MemmoveInternal<T, TSrc, TDst>(ref readonly TSrc src, ref readonly TDst dst, nuint elementCount, bool forceAcceleration)
+        private static void MemmoveInternal<T, TSrc, TDst>(ref readonly TSrc src, ref readonly TDst dst, nuint elementCount)
             where T : unmanaged
             where TSrc : I64BitBlock
             where TDst : I64BitBlock
@@ -1112,7 +1100,7 @@ namespace VNLib.Utils.Memory
              * better pinning performance for handles that that have zero-cost pinning
              * such as unmanaged blocks.
              */
-            if (CopyUtilCore.RequiresPinning(byteCount, forceAcceleration))
+            if (CopyUtilCore.RequiresPinning(byteCount))
             {
                 //Pin before calling memmove
                 using MemoryHandle srcH = src.Pin();
@@ -1121,8 +1109,7 @@ namespace VNLib.Utils.Memory
                 CopyUtilCore.Memmove(
                     srcByte: in Refs.AsByte<T>(srcH.Pointer, src.Offset),
                     dstByte: ref Refs.AsByte<T>(dstH.Pointer, dst.Offset),
-                    byteCount,
-                    forceAcceleration
+                    byteCount
                 );
             }
             else
@@ -1131,8 +1118,7 @@ namespace VNLib.Utils.Memory
                 CopyUtilCore.Memmove(
                     srcByte: in src.GetOffsetRef(),
                     dstByte: ref dst.GetOffsetRef(),
-                    byteCount,
-                    forceAcceleration
+                    byteCount
                 );
             }
         }
@@ -1634,7 +1620,7 @@ namespace VNLib.Utils.Memory
         /// <typeparam name="T"></typeparam>
         /// <param name="address">The address of the beginning of the memory sequence</param>
         /// <param name="size">The size of the sequence</param>
-        /// <returns>The span pointing to the memory at the supplied addres</returns>
+        /// <returns>The span pointing to the memory at the supplied address</returns>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public static Span<T> GetSpan<T>(IntPtr address, int size) 
             => new(address.ToPointer(), size);

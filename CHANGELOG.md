@@ -15,6 +15,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Updated cloudflare/zlib to 3944b7d with inflate hardening fixes - (compression) [95ca16c](https://git.vaughnnugent.com/cgit/vnuge/vnlib-core.git/commit/?id=95ca16ca129fd2f6b1962ffc9a0ace50d8d90b99)
 - Capped zstd smallest-size level at 9 for streaming latency - (compression) [27d43ff](https://git.vaughnnugent.com/cgit/vnuge/vnlib-core.git/commit/?id=27d43ffccbf02bb8907c7f79c23a1008f7071e57)
 - Updated brotli to v1.2.1 (CVE-2026-111497) and cherry-picked compound dictionary overflow check (4792c8e) - (compression) [0d440da](https://git.vaughnnugent.com/cgit/vnuge/vnlib-core.git/commit/?id=0d440dadff0985e25fc1e9b7995bcd47a9bfa912)
+- Refactors and improves vector memmove and better handles overlapping buffer regions - (utils) [696a2cc](https://git.vaughnnugent.com/cgit/vnuge/vnlib-core.git/commit/?id=696a2ccbef89c0f9bbefdcd03c017e4f5f6dbfcb)
+- Obsolete `MemoryUtil.AcceleratedMemmove<T>` making acceleration automatic and cannot be forced. Use `MemoryUtil.Memmove<T>` instead - (utils) [696a2cc](https://git.vaughnnugent.com/cgit/vnuge/vnlib-core.git/commit/?id=696a2ccbef89c0f9bbefdcd03c017e4f5f6dbfcb)
 
 ### Fixed
 
