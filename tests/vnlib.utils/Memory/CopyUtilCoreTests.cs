@@ -94,7 +94,7 @@ namespace VNLib.Utils.Memory.Tests
             Assert.ThrowsExactly<ArgumentNullException>(() =>
                 MemoryUtil.SmallMemmove(in src, 0, ref Unsafe.NullRef<byte>(), 0, 0)
             );
-        }
+        }       
 
         /// <summary>
         /// Tests that memmove with zero length is a no-op and does not
@@ -273,10 +273,7 @@ namespace VNLib.Utils.Memory.Tests
         ///   <item>64, 128, 256, 4096 — Vector256 unrolled loop path</item>
         /// </list>
         /// </summary>
-        [TestMethod]
-        [MemberCondition(typeof(Vector256), nameof(Vector256.IsHardwareAccelerated), 
-            IgnoreMessage = "Vector256 hardware acceleration not available on this platform"
-        )]
+        [TestMethod]        
         public void Memmove_VectorBoundarySizes_CopiesCorrectly()
         {          
             int[] sizes = [1, 15, 16, 31, 32, 33, 47, 63, 64, 128, 256, 4096];
@@ -329,10 +326,7 @@ namespace VNLib.Utils.Memory.Tests
         /// a small, isolated buffer with guard bytes after the destination
         /// region to detect any access past the region's end.
         /// </summary>
-        [TestMethod]
-        [MemberCondition(typeof(Vector256), nameof(Vector256.IsHardwareAccelerated),
-            IgnoreMessage = "Vector256 hardware acceleration not available on this platform"
-        )]
+        [TestMethod]       
         public void Memmove_VectorTail_NoOverrun()
         {
             // Sizes that trigger the tail path: 33, 47, 63, 65, etc.
@@ -489,10 +483,7 @@ namespace VNLib.Utils.Memory.Tests
         /// vector loads and stores, so a regression to aligned vector
         /// instructions would be detected here.
         /// </summary>
-        [TestMethod]
-        [MemberCondition(typeof(Vector256), nameof(Vector256.IsHardwareAccelerated),
-            IgnoreMessage = "Vector256 hardware acceleration not available on this platform"
-        )]
+        [TestMethod]        
         public void Memmove_VectorUnaligned_CopiesCorrectly()
         {
             // Test with unmanaged references
