@@ -18,6 +18,7 @@ tests {
   });
 
   test("custom error file is withheld when html is not accepted", function() {
-    expect(!res.body || !res.body.includes("CI-NOT-FOUND-FILE")).to.equal(true);
+    const body = typeof res.body === 'string' ? res.body : '';
+    expect(body.includes("CI-NOT-FOUND-FILE")).to.equal(false);
   });
 }

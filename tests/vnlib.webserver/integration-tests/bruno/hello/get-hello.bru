@@ -17,4 +17,8 @@ tests {
     expect(res.body.result).to.equal("hello");
     expect(res.body.success).to.equal(true);
   });
+
+  test("responds with json", function() {
+    expect(res.headers['content-type']).to.include('application/json');
+  });
 }

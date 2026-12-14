@@ -16,4 +16,8 @@ tests {
   test("extensionless path serves the html file", function() {
     expect(res.body).to.include("CI-HELLO-FILE");
   });
+
+  test("content type is html", function() {
+    expect(res.headers['content-type']).to.include('text/html');
+  });
 }
