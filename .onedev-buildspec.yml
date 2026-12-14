@@ -308,11 +308,12 @@ jobs:
       type: PosixInterpreter
       shell: sh
       commands: |
-        ln -s $(pwd)/@project_name@/ci/mise /usr/local/bin/mise && chmod +x /usr/local/bin/mise  
+        cd @project_name@/ci
 
-        cd @project_name@/tests/vnlib.webserver/integration-tests        
-        mise bootstrap --yes
-        mise run-ci-tests
+        chmod +x ./mise
+        ./mise bootstrap packages apply --yes
+        ./mise install --include-lazy
+        ./mise webserver-ci-tests       
     runAs: 0:0
     useTTY: true
     condition: SUCCESSFUL
