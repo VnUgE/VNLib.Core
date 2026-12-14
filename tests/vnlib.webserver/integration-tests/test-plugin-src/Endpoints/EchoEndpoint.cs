@@ -32,8 +32,9 @@ using VNLib.Plugins;
 using VNLib.Plugins.Essentials;
 using VNLib.Plugins.Essentials.Endpoints;
 using VNLib.Plugins.Essentials.Extensions;
+using VNLib.Utils.Logging;
 
-namespace VNLib.WebServer.IntegrationTests.TestPlugin
+namespace VNLib.WebServer.IntegrationTests.TestPlugin.Endpoints
 {
     /// <summary>
     /// A content-reading echo endpoint. Parses the posted JSON entity body
@@ -58,13 +59,10 @@ namespace VNLib.WebServer.IntegrationTests.TestPlugin
         /// <summary>
         /// Initializes a new instance of the <see cref="EchoEndpoint"/> class.
         /// </summary>
-        /// <param name="plugin">The owning plugin, used for path and log initialization.</param>
-        public EchoEndpoint(PluginBase plugin)
-        {
-            ArgumentNullException.ThrowIfNull(plugin);
-
-            InitEndpoint("/test/echo", plugin.Log);
-        }
+        /// <param name="path">The endpoint http path to serve on</param>
+        /// <param name="log">The log to pass to the endpoint construction</param>
+        public EchoEndpoint(string path, ILogProvider log) 
+            => InitEndpoint(path, log);
 
         ///<inheritdoc/>
         protected override async ValueTask<VfReturnType> PostAsync(HttpEntity entity)
@@ -85,8 +83,10 @@ namespace VNLib.WebServer.IntegrationTests.TestPlugin
             }
 
             //The message property is required for the echo response
-            if (!request.RootElement.TryGetProperty("message", out JsonElement message)
-                || message.ValueKind != JsonValueKind.String)
+            if (
+                !request.RootElement.TryGetProperty("message", out JsonElement message)
+                || message.ValueKind != JsonValueKind.String
+            )
             {
                 return BadRequest(entity, "Missing message property");
             }

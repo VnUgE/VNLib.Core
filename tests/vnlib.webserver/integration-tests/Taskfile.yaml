@@ -22,7 +22,9 @@ tasks:
     desc: Builds the integration test plugin in debug mode
     dir: test-plugin-src/
     cmds:
-      - cmd: dotnet build --configuration debug --output '{{ .PLUGINS_DIR }}/TestPlugin'
+      - cmd: dotnet build 
+          --configuration debug 
+          --output '{{ .PLUGINS_DIR }}/TestPlugin'
 
   setup-server:
     desc: Stages the server and test plugin into the server workspace

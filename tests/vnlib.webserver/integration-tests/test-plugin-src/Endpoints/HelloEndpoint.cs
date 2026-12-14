@@ -27,9 +27,9 @@ using System;
 using VNLib.Plugins;
 using VNLib.Plugins.Essentials;
 using VNLib.Plugins.Essentials.Endpoints;
-using VNLib.Plugins.Essentials.Extensions;
+using VNLib.Utils.Logging;
 
-namespace VNLib.WebServer.IntegrationTests.TestPlugin
+namespace VNLib.WebServer.IntegrationTests.TestPlugin.Endpoints
 {
     /// <summary>
     /// A minimal unauthenticated endpoint used to verify the server is
@@ -53,13 +53,10 @@ namespace VNLib.WebServer.IntegrationTests.TestPlugin
         /// <summary>
         /// Initializes a new instance of the <see cref="HelloEndpoint"/> class.
         /// </summary>
-        /// <param name="plugin">The owning plugin, used for path and log initialization.</param>
-        public HelloEndpoint(PluginBase plugin)
-        {
-            ArgumentNullException.ThrowIfNull(plugin);
-
-            InitEndpoint("/test/hello", plugin.Log);
-        }
+        /// <param name="path">The endpoint http path to serve on</param>
+        /// <param name="log">The log to pass to the endpoint construction</param>
+        public HelloEndpoint(string path, ILogProvider log) 
+            => InitEndpoint(path, log);
 
         ///<inheritdoc/>
         protected override VfReturnType Get(HttpEntity entity)

@@ -28,6 +28,8 @@ using VNLib.Utils.Logging;
 using VNLib.Plugins;
 using VNLib.Plugins.Essentials.Endpoints;
 
+using VNLib.WebServer.IntegrationTests.TestPlugin.Endpoints;
+
 namespace VNLib.WebServer.IntegrationTests.TestPlugin
 {
     /// <summary>
@@ -49,8 +51,8 @@ namespace VNLib.WebServer.IntegrationTests.TestPlugin
         ///<inheritdoc/>
         protected override void OnLoad()
         {
-            _endpoints.Add(new HelloEndpoint(this));
-            _endpoints.Add(new EchoEndpoint(this));
+            _endpoints.Add(new HelloEndpoint("/test/hello", Log));
+            _endpoints.Add(new EchoEndpoint("/test/echo", Log));
 
             Services.Add(new ServiceExport(
                 typeof(IVirtualEndpointDefinition), 
@@ -70,6 +72,6 @@ namespace VNLib.WebServer.IntegrationTests.TestPlugin
         }
 
         ///<inheritdoc/>
-        public IEnumerable<IEndpoint> GetEndpoints() => _endpoints;
+        IEnumerable<IEndpoint> IVirtualEndpointDefinition.GetEndpoints() => _endpoints.AsReadOnly();
     }
 }
