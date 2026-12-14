@@ -116,10 +116,8 @@ namespace VNLib.Plugins.Runtime.Tests
 
             controller.LoadPlugins();
 
-            CollectionAssert.AreEqual(
-                new[] { 1, 2, 3 },
-                dispatchOrder,
-                "Re-registering a listener must preserve its original dispatch position"
+            Assert.AreSequenceEqual(
+                [1, 2, 3], dispatchOrder, "Re-registering a listener must preserve its original dispatch position"
             );
         }
 
@@ -179,10 +177,8 @@ namespace VNLib.Plugins.Runtime.Tests
 
             controller.LoadPlugins();
 
-            CollectionAssert.AreEqual(
-                new[] { 1, 2, 3 },
-                dispatchOrder,
-                "Listeners were not dispatched in registration order"
+            Assert.AreSequenceEqual(
+                [1, 2, 3], dispatchOrder, "Listeners were not dispatched in registration order"
             );
         }
 

@@ -5,6 +5,26 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Changed
+
+- Updated mimalloc from v3.3.2 to v3.5.3 and disabled sampled profiling in distribution builds - (mimalloc) [178b720](https://git.vaughnnugent.com/cgit/vnuge/vnlib-core.git/commit/?id=178b720eeca1bc0ba5fc09dfa1521fca75396876)
+- Cherry-picked adaptive page_full_retain from upstream mimalloc (d8a81d3b, 41f42d5d, 902849a6) - (mimalloc) [050c78a](https://git.vaughnnugent.com/cgit/vnuge/vnlib-core.git/commit/?id=050c78af6f2a4fdca0eec349071a50a96cc6ccb0)
+- Updated zstd from 5233c58 to 01b7154 - (compression) [c8b67ad](https://git.vaughnnugent.com/cgit/vnuge/vnlib-core.git/commit/?id=c8b67ad122a2b99ae612f2da81ba3df8e1b0ba7f)
+- Updated cloudflare/zlib to 3944b7d with inflate hardening fixes - (compression) [95ca16c](https://git.vaughnnugent.com/cgit/vnuge/vnlib-core.git/commit/?id=95ca16ca129fd2f6b1962ffc9a0ace50d8d90b99)
+- Capped zstd smallest-size level at 9 for streaming latency - (compression) [27d43ff](https://git.vaughnnugent.com/cgit/vnuge/vnlib-core.git/commit/?id=27d43ffccbf02bb8907c7f79c23a1008f7071e57)
+- Updated brotli to v1.2.1 (CVE-2026-111497) and cherry-picked compound dictionary overflow check (4792c8e) - (compression) [0d440da](https://git.vaughnnugent.com/cgit/vnuge/vnlib-core.git/commit/?id=0d440dadff0985e25fc1e9b7995bcd47a9bfa912)
+- Refactors and improves vector memmove and better handles overlapping buffer regions - (utils) [696a2cc](https://git.vaughnnugent.com/cgit/vnuge/vnlib-core.git/commit/?id=696a2ccbef89c0f9bbefdcd03c017e4f5f6dbfcb)
+- Obsolete `MemoryUtil.AcceleratedMemmove<T>` making acceleration automatic and cannot be forced. Use `MemoryUtil.Memmove<T>` instead - (utils) [696a2cc](https://git.vaughnnugent.com/cgit/vnuge/vnlib-core.git/commit/?id=696a2ccbef89c0f9bbefdcd03c017e4f5f6dbfcb)
+
+### Fixed
+
+- Fixed `VnMemoryStream.CopyToAsync()` advancing the stream position by the copy buffer size instead of the number of bytes written - (utils) [870e44b](https://git.vaughnnugent.com/cgit/vnuge/vnlib-core.git/commit/?id=870e44ba93495d26aa25007127379d12c1f1d848)
+- Fixed `VnMemoryStream.Seek()` returning zero for `SeekOrigin.End` offsets instead of the position from the end of the stream - (utils) [3a081a9](https://git.vaughnnugent.com/cgit/vnuge/vnlib-core.git/commit/?id=3a081a9f6b9f5a1d1fc3873fcd50d942cffa724c)
+- `FBMClient.StreamDataAsync()` now sends complete requests and safely terminates or aborts streamed messages - (fbm) [1ae23df](https://git.vaughnnugent.com/cgit/vnuge/vnlib-core.git/commit/?id=1ae23df58760fe96816a82f5a6b22d45934bf7f7), [eeb7637](https://git.vaughnnugent.com/cgit/vnuge/vnlib-core.git/commit/?id=eeb76377b0d33ea649eb5442bc1f77c8dbeb8bec)
+- Hardened FBM response handling for short frames and oversized messages - (fbm) [a29e743](https://git.vaughnnugent.com/cgit/vnuge/vnlib-core.git/commit/?id=a29e7434e3ff7e18fa9fa7ee250d02550b258fcc), [eeb7637](https://git.vaughnnugent.com/cgit/vnuge/vnlib-core.git/commit/?id=eeb76377b0d33ea649eb5442bc1f77c8dbeb8bec)
+
 ## [0.2.0] - 2026-09-23
 
 ### Added
