@@ -149,7 +149,7 @@ jobs:
   - type: CommandStep
     name: ubuntu-x64 tests
     runInContainer: true
-    image: '@property:ubuntu-container-image@'
+    image: '@property:ubuntu-test-image@'
     interpreter:
       type: PosixInterpreter
       shell: sh
@@ -190,7 +190,7 @@ jobs:
   - type: CommandStep
     name: fedora-x64 tests
     runInContainer: true
-    image: '@property:fedora-container-image@'
+    image: '@property:fedora-test-image@'
     interpreter:
       type: PosixInterpreter
       shell: sh
@@ -303,7 +303,7 @@ jobs:
   - type: CommandStep
     name: mise install and run 
     runInContainer: true
-    image: '@property:fedora-container-image@'
+    image: '@property:fedora-test-image@'
     interpreter:
       type: PosixInterpreter
       shell: sh
