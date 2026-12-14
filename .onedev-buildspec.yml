@@ -1,4 +1,13 @@
 version: 53
+
+properties:
+  - name: fedora-test-image
+    value: docker.io/fedora:44@@sha256:6c75d5bf57cb0fa5aa4b92c6a83c86c791644496d9ac230de7711f5b8ec3b898
+    archived: false
+  - name: ubuntu-test-image
+    value: docker.io/ubuntu:24.04@@sha256:786a8b558f7be160c6c8c4a54f9a57274f3b4fb1491cf65146521ae77ff1dc54
+    archived: false
+
 jobs:
 - name: Repo Sync Push
   steps:
@@ -140,7 +149,7 @@ jobs:
   - type: CommandStep
     name: ubuntu-x64 tests
     runInContainer: true
-    image: docker.io/ubuntu:24.04@@sha256:786a8b558f7be160c6c8c4a54f9a57274f3b4fb1491cf65146521ae77ff1dc54
+    image: '@property:ubuntu-container-image@'
     interpreter:
       type: PosixInterpreter
       shell: sh
@@ -181,7 +190,7 @@ jobs:
   - type: CommandStep
     name: fedora-x64 tests
     runInContainer: true
-    image: docker.io/fedora:44@@sha256:6c75d5bf57cb0fa5aa4b92c6a83c86c791644496d9ac230de7711f5b8ec3b898
+    image: '@property:fedora-container-image@'
     interpreter:
       type: PosixInterpreter
       shell: sh
@@ -278,6 +287,46 @@ jobs:
   includeUpstreamWhenRebuild: false
   includeDownstreamWhenRebuild: false
   timeout: 14400
+
+- name: Webserver CI Tests
+  jobExecutor: docker
+  steps:
+  - type: CheckoutStep
+    name: checkout source
+    cloneCredential:
+      type: DefaultCredential
+    withLfs: false
+    withSubmodules: false
+    checkoutPath: '@project_name@'
+    condition: SUCCESSFUL
+    optional: false
+  - type: CommandStep
+    name: mise install and run 
+    runInContainer: true
+    image: '@property:fedora-container-image@'
+    interpreter:
+      type: PosixInterpreter
+      shell: sh
+      commands: |
+        ln -s $(pwd)/@project_name@/ci/mise /usr/local/bin/mise && chmod +x /usr/local/bin/mise  
+
+        cd @project_name@/tests/vnlib.webserver/integration-tests        
+        mise bootstrap --yes
+        mise run-ci-tests
+    runAs: 0:0
+    useTTY: true
+    condition: SUCCESSFUL
+    optional: false
+  triggers:
+  - type: BranchUpdateTrigger
+    branches: 'develop'
+    userMatch: anyone
+  retryCondition: never
+  maxRetries: 3
+  retryDelay: 30
+  includeUpstreamWhenRebuild: false
+  includeDownstreamWhenRebuild: false
+  timeout: 3600
 
 - name: Code Reviews
   jobExecutor: windows
