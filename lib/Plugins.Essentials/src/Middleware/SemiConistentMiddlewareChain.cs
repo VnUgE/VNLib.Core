@@ -1,5 +1,5 @@
-﻿/*
-* Copyright (c) 2024 Vaughn Nugent
+/*
+* Copyright (c) 2026 Vaughn Nugent
 * 
 * Library: VNLib
 * Package: VNLib.Plugins.Essentials
@@ -22,6 +22,8 @@
 * along with this program.  If not, see https://www.gnu.org/licenses/.
 */
 
+using System;
+using System.Linq;
 using System.Threading;
 using System.Reflection;
 using System.Collections.Generic;
@@ -30,40 +32,46 @@ namespace VNLib.Plugins.Essentials.Middleware
 {
     /// <summary>
     /// A default implementation of <see cref="IHttpMiddlewareChain"/> that
-    /// maintains a semi-conistant chain of middleware handlers, for infrequent 
+    /// maintains a semi-consistent chain of middleware handlers, for infrequent 
     /// chain updates
     /// </summary>
-    internal sealed class SemiConistentMiddlewareChain : IHttpMiddlewareChain
+    internal sealed class SemiConsistentMiddlewareChain : IHttpMiddlewareChain
     {
+        private const int DefaultPriority = 0;
+
+        private readonly object _lock = new ();
         private LinkedList<IHttpMiddleware> _middlewares = new();
+
+        private static int GetMwPriority(IHttpMiddleware mw)
+            => mw.GetType().GetCustomAttribute<MiddlewareImplAttribute>() is { Priority: int priority }
+            ? priority : DefaultPriority;    
 
         ///<inheritdoc/>
         public void Add(IHttpMiddleware middleware)
         {
-            //Get security critical flag
-            bool isSecCritical = middleware.GetType().GetCustomAttribute<MiddlewareImplAttribute>()
-                ?.ImplOptions.HasFlag(MiddlewareImplOptions.SecurityCritical) ?? false;
+            ArgumentNullException.ThrowIfNull(middleware);
 
-            lock (_middlewares)
+            lock (_lock)
             {
-                //Always add security critical middleware to the front of the chain
-                if (isSecCritical)
-                {
-                    _middlewares.AddFirst(middleware);
-                }
-                else
-                {
-                    _middlewares.AddLast(middleware);
-                }
+                // Add new middleware and re-order the existing list into a new enumeration
+                IEnumerable<IHttpMiddleware> ordered = _middlewares
+                    .Append(middleware)
+                    .OrderByDescending(GetMwPriority);
+
+                // create new list from enum, then swap it in
+                LinkedList<IHttpMiddleware> orderedTable = new(ordered);
+
+                Volatile.Write(ref _middlewares, orderedTable);
             }
         }
 
         ///<inheritdoc/>
         public void Clear()
         {
-            lock (_middlewares)
+            lock (_lock)
             {
-                _middlewares.Clear();
+                // Write new empty table
+                Volatile.Write(ref _middlewares, new LinkedList<IHttpMiddleware>());
             }
         }
 
@@ -77,15 +85,15 @@ namespace VNLib.Plugins.Essentials.Middleware
         ///<inheritdoc/>
         public void Remove(IHttpMiddleware middleware)
         {
-            lock (_middlewares)
+            lock (_lock)
             {
-                //Clone current table
+                // Clone current table
                 LinkedList<IHttpMiddleware> newTable = new(_middlewares);
 
-                //Remove the middleware
+                // Remove the middleware
                 newTable.Remove(middleware);
 
-                //Replace the current table with the new one
+                // Replace the current table with the new one
                 Volatile.Write(ref _middlewares, newTable);
             }
         }
