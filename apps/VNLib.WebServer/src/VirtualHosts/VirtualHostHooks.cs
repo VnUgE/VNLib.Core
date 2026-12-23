@@ -1,4 +1,4 @@
-﻿/*
+/*
 * Copyright (c) 2024 Vaughn Nugent
 * 
 * Library: VNLib
@@ -126,19 +126,13 @@ namespace VNLib.WebServer.VirtualHosts
 
         public void PostProcessFile(HttpEntity entity, ref FileProcessArgs chosenRoutine)
         {
-            //Do not respond to virtual processors
-            if (chosenRoutine == FileProcessArgs.VirtualSkip)
-            {
-                return;
-            }
-
-            //Get-set the x-content options headers from the client config
-            config.TrySetSpecialHeader(entity.Server, SpecialHeaders.XContentOption);
-
             //Get the re-written url or 
             ReadOnlySpan<char> ext;
             switch (chosenRoutine.Routine)
             {
+                case FpRoutine.VirtualSkip:
+                    return;
+
                 case FpRoutine.Deny:
                 case FpRoutine.Error:
                 case FpRoutine.NotFound:
@@ -186,6 +180,9 @@ namespace VNLib.WebServer.VirtualHosts
                     }
                     break;
             }
+
+            //Get-set the x-content options headers from the client config
+            config.TrySetSpecialHeader(entity.Server, SpecialHeaders.XContentOption);
 
             //if the file is an html file, we are setting the csp and xss special headers
             if (ext.IsEmpty || ext.Equals(".html", StringComparison.OrdinalIgnoreCase))
