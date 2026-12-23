@@ -36,12 +36,12 @@ namespace VNLib.Plugins.Essentials.Middleware
         public const int Default            = 0;
         public const int UserRangeMax       = 1000;
         public const int UserRangeMin       = -1000;
-        public const int InternalMax        = short.MaxValue;
-        public const int InternalMin        = short.MinValue;
+        public const int InternalRangeMax   = short.MaxValue;
+        public const int InternalRangeMin   = short.MinValue;
 
-        public const int SessionCompat      = InternalMax;      // Run at the top of all internal
+        public const int SessionCompat      = InternalRangeMax; // Run at the top of all internal
         public const int VirtualEpCompat    = UserRangeMin - 1; // Run just after user ranger
-        public const int PageRouterCompat   = InternalMin;      // Run at the end of the internal range
+        public const int PageRouterCompat   = InternalRangeMin; // Run at the end of the internal range
     }
 
 }

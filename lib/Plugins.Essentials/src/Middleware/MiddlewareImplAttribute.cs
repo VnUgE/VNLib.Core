@@ -60,7 +60,7 @@ namespace VNLib.Plugins.Essentials.Middleware
 #pragma warning disable CS0618 // Type or member is obsolete
             if ((implOptions & MiddlewareImplOptions.SecurityCritical) != 0)
             {
-                Priority = ushort.MaxValue;
+                Priority = MiddlewarePriority.UserRangeMax; // Set to max user priority
             }
 #pragma warning restore CS0618 // Type or member is obsolete
         }

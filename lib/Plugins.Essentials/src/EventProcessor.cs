@@ -632,7 +632,7 @@ namespace VNLib.Plugins.Essentials
         }
        
         // Just after all internal priority range
-        [MiddlewareImpl(Priority = MiddlewarePriority.InternalMin - 1)]
+        [MiddlewareImpl(Priority = MiddlewarePriority.InternalRangeMin - 1)]
         private sealed class PostProcessCompatMiddleware(PostProcessCompatMiddleware.PostProcessFunc func)
             : IHttpMiddleware
         {
