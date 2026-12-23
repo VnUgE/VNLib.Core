@@ -1,4 +1,4 @@
-﻿/*
+/*
  * Copyright (c) 2026 Vaughn Nugent
  * 
  * Library: VNLib
@@ -22,9 +22,9 @@
  * along with this program.  If not, see https://www.gnu.org/licenses/.
 */
 
+// TODO: Plan migration to VNLib.Plugins.Essentials.Endpoints namespace
 namespace VNLib.Plugins.Essentials
 {
-
     /// <summary>
     /// Represents the result of a virtual endpoint processing operation
     /// </summary>

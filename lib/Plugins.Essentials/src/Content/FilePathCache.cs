@@ -1,5 +1,5 @@
-﻿/*
-* Copyright (c) 2024 Vaughn Nugent
+/*
+* Copyright (c) 2026 Vaughn Nugent
 * 
 * Library: VNLib
 * Package: VNLib.Plugins.Essentials
@@ -27,7 +27,7 @@ using System.Diagnostics;
 using System.Collections.Concurrent;
 using System.Diagnostics.CodeAnalysis;
 
-namespace VNLib.Plugins.Essentials
+namespace VNLib.Plugins.Essentials.Content
 {
 
     /// <summary>
@@ -36,7 +36,6 @@ namespace VNLib.Plugins.Essentials
     /// </summary>
     internal abstract class FilePathCache
     {
-
         public abstract bool TryGetMappedPath(string filePath, [NotNullWhen(true)] out string? cachedPath);
 
         /// <summary>
@@ -50,7 +49,7 @@ namespace VNLib.Plugins.Essentials
         /// Creates a new cache store with the specified max age. If max age is zero, the 
         /// cache store will be disabled.
         /// </summary>
-        /// <param name="maxAge">The max time to store the cahced path reecord</param>
+        /// <param name="maxAge">The max time to store the cached path record</param>
         /// <returns>The cache store</returns>
         public static FilePathCache GetCacheStore(TimeSpan maxAge)
         {
