@@ -618,7 +618,7 @@ namespace VNLib.Plugins.Essentials
 
         // Run just after sessions are loaded for backward compat
         [MiddlewareImpl(Priority = MiddlewarePriority.SessionCompat - 1)]
-        private sealed class PreProcessCompatMiddleware(PreProcessCompatMiddleware.PreProcessFunc func) 
+        internal sealed class PreProcessCompatMiddleware(PreProcessCompatMiddleware.PreProcessFunc func) 
             : IHttpMiddleware
         {
             public delegate void PreProcessFunc(HttpEntity entity, out FileProcessArgs args);
@@ -633,7 +633,7 @@ namespace VNLib.Plugins.Essentials
        
         // Just after all internal priority range
         [MiddlewareImpl(Priority = MiddlewarePriority.InternalRangeMin - 1)]
-        private sealed class PostProcessCompatMiddleware(PostProcessCompatMiddleware.PostProcessFunc func)
+        internal sealed class PostProcessCompatMiddleware(PostProcessCompatMiddleware.PostProcessFunc func)
             : IHttpMiddleware
         {
             public delegate void PostProcessFunc(HttpEntity entity, ref FileProcessArgs args);
