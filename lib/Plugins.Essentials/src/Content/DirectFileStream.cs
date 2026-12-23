@@ -1,4 +1,4 @@
-﻿/*
+/*
 * Copyright (c) 2026 Vaughn Nugent
 * 
 * Library: VNLib
@@ -39,7 +39,7 @@ namespace VNLib.Plugins.Essentials.Content
      *  It is by-far the largest bottleneck in this framework according to profiling.
      *  
      *  I wanted more direct control over file access for future file performance 
-     *  improvments. For now using the RandomAccess class bypasses the internal 
+     *  improvements. For now using the RandomAccess class bypasses the internal 
      *  buffering used by the filestream class. I saw almost no difference in
      *  per-request performance but a slight reduction in processor usage across
      *  profiling sessions. This class also makes use of the new IHttpStreamResponse
@@ -107,19 +107,6 @@ namespace VNLib.Plugins.Essentials.Content
                     _position = Length + offset;
                     break;
             }
-        }
-
-        /// <summary>
-        /// Opens a file for direct access with default options
-        /// </summary>
-        /// <param name="fileName">The name of the file to open</param>
-        /// <returns>The new direct file-stream</returns>
-        public static DirectFileStream Open(string fileName) 
-            => new(File.OpenHandle(
-                fileName, 
-                mode: FileMode.Open,
-                access: FileAccess.Read,
-                options: FileOptions.SequentialScan | FileOptions.Asynchronous
-            ));
+        }       
     }
 }

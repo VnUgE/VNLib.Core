@@ -23,22 +23,23 @@
 */
 
 using System;
+using System.Collections.Generic;
+using System.Collections.Immutable;
 using System.IO;
 using System.Net;
-using System.Threading;
 using System.Net.Sockets;
+using System.Threading;
 using System.Threading.Tasks;
-using System.Collections.Immutable;
 
 using VNLib.Net.Http;
+using VNLib.Plugins.Essentials.Content;
+using VNLib.Plugins.Essentials.Endpoints;
+using VNLib.Plugins.Essentials.Extensions;
+using VNLib.Plugins.Essentials.Middleware;
+using VNLib.Plugins.Essentials.Sessions;
 using VNLib.Utils.IO;
 using VNLib.Utils.Logging;
 using VNLib.Utils.Resources;
-using VNLib.Plugins.Essentials.Content;
-using VNLib.Plugins.Essentials.Sessions;
-using VNLib.Plugins.Essentials.Extensions;
-using VNLib.Plugins.Essentials.Endpoints;
-using VNLib.Plugins.Essentials.Middleware;
 
 namespace VNLib.Plugins.Essentials
 {
@@ -48,7 +49,7 @@ namespace VNLib.Plugins.Essentials
     /// that breaks down simple processing procedures, routing, and session 
     /// loading.
     /// </summary>
-    public abstract class EventProcessor(EventProcessorConfig config) : IWebRoot, IWebProcessor
+    public abstract class EventProcessor : IWebRoot, IWebProcessor
     {
         private static readonly AsyncLocal<EventProcessor?> _currentProcessor = new();
 
@@ -57,8 +58,111 @@ namespace VNLib.Plugins.Essentials
         /// </summary>
         public static EventProcessor? Current => _currentProcessor.Value;
 
-        private readonly MiddlewareController _middleware = new(config);
-        private readonly FilePathCache _pathCache = FilePathCache.GetCacheStore(config.FilePathCacheMaxAge);
+        private readonly EventProcessorConfig config;
+        private readonly FilePathCache _pathCache;
+
+        /// <summary>
+        /// The internal service pool for the processor
+        /// </summary>
+        protected readonly HttpProcessorServicePool ServicePool;
+
+        ///<inheritdoc/>
+        public virtual EventProcessorConfig Options => config;
+
+        ///<inheritdoc/>
+        public string Hostname => config.Hostname;
+
+        protected EventProcessor(EventProcessorConfig config)
+        {
+            this.config = config;
+            ServicePool = new(config.MiddlewareChain);
+
+            // Inject compat pre-processor
+            config.MiddlewareChain.Add(new PreProcessCompatMiddleware(PreProcessEntity));
+
+            // Inject compat post-processor
+            config.MiddlewareChain.Add(new PostProcessCompatMiddleware(PostProcessEntity));
+
+            // Forcibly inject file processor middleware shim for compatibility
+            {
+                FileProcessorConfig fpConf = new()
+                {
+                    AllowedAttributes       = config.AllowedAttributes,
+                    DisallowedAttributes    = config.DisallowedAttributes,
+                    Logger                  = config.Log,
+
+                    // Functional compat, use internal helper methods
+                    GetFilePath             = _fpGetFilePathCompat,
+
+                    /*
+                     * The following functionality were default behavior we're attempting to re-create
+                     * in the computability file processor middleware
+                     */
+                    CheckAccepts            = true,
+                    Support304              = true,
+                    SupportPartialContent   = true
+                };
+
+                config.MiddlewareChain.Add(new FileProcessorCompatMiddleware(fpConf));
+            }
+
+            // Forcibly inject event processor middleware shim for compatibility
+            {
+                VirtualEpMiddlewareConfig vpeConf = new()
+                {
+                    Logger          = config.Log,
+                    EndpointTable   = config.EndpointTable  //Endpoint table is dynamic
+                };
+
+                config.MiddlewareChain.Add(new VirtualEpCompatMiddleware(vpeConf));
+            }
+
+            _pathCache = FilePathCache.GetCacheStore(config.FilePathCacheMaxAge);
+        }
+
+        private string? _fpGetFilePathCompat(HttpEntity entity, string probePath)
+        {
+            // Check path cache
+            if (_pathCache.TryGetMappedPath(probePath, out string? path))
+            {
+                return path;
+            }
+
+            //Check after fully qualified path name because above is a special case
+            path = TranslateResourcePath(probePath);
+            string extension = Path.GetExtension(path);
+
+            // Make sure extension isn't blocked
+            if (Options.ExcludedExtensions.Contains(extension))
+            {
+                return null;
+            }
+            // Trailing / means dir, so look for a default file (index.html etc) first
+            else if (Path.EndsInDirectorySeparator(path))
+            {
+                string comp = path;
+                // Probe for default files in the current directory
+                foreach (string d in Options.DefaultFiles)
+                {
+                    path = Path.Combine(comp, d);
+                    if (FileOperations.FileExists(path))
+                    {
+                        goto Found;
+                    }
+                }
+            }
+            // try the file as is
+            else if (FileOperations.FileExists(path))
+            {
+                goto Found;
+            }
+
+            return null;
+
+        Found:
+            _pathCache.StorePathMapping(probePath, path);
+            return path;
+        }
 
         private void CloseWithError(HttpStatusCode code, IHttpEvent entity)
         {
@@ -71,153 +175,91 @@ namespace VNLib.Plugins.Essentials
                 entity.CloseResponse(code);
             }
         }
-
-        private bool FindFileResourceInternal(string resourcePath, out string path)
+             
+        private async ValueTask ProcessMiddlewareAsync(HttpEntity entity)
         {
-            //Check after fully qualified path name because above is a special case
-            path = TranslateResourcePath(resourcePath);
-            string extension = Path.GetExtension(path);
-            //Make sure extension isn't blocked
-            if (Options.ExcludedExtensions.Contains(extension))
+            // Cache current head
+            LinkedListNode<IHttpMiddleware>? mwHead = config.MiddlewareChain.GetCurrentHead();
+
+            // Main middleware loop 
+            try
             {
-                return false;
-            }
-            //Trailing / means dir, so look for a default file (index.html etc) first
-            if (Path.EndsInDirectorySeparator(path))
-            {
-                string comp = path;
-                //Find default file if blank
-                foreach (string d in Options.DefaultFiles)
+                LinkedListNode<IHttpMiddleware>? currentMw = mwHead;
+
+                //Loop through nodes
+                while (currentMw != null)
                 {
-                    path = Path.Combine(comp, d);
-                    if (FileOperations.FileExists(path))
+                    entity.EventArgs = await currentMw.ValueRef.ProcessAsync(entity)
+                                                            .ConfigureAwait(false);
+
+                    // Short circuit if not continue
+                    if (entity.EventArgs.Routine != FpRoutine.Continue)
                     {
-                        //Get attributes
-                        FileAttributes att = FileOperations.GetAttributes(path);
-                        //Make sure the file is accessible and isn't an unsafe file
-                        return ((att & Options.AllowedAttributes) > 0) && ((att & Options.DisallowedAttributes) == 0);
+                        break;
                     }
+
+                    currentMw = currentMw.Next;
+                }
+
+                PostProcess(entity, mwHead);
+            }
+            catch
+            {
+                // Try to run post-process handlers inside a double fault handler and re-raise primary fault
+                try
+                {
+                    PostProcess(entity, mwHead);
+                }
+                catch (Exception ex)
+                {
+                    config.Log.Error(ex, "Double fault caught in middleware post processor");
+                }
+
+                throw;
+            }
+
+            /*
+             * Middleware nodes may be allowed to inspect, or modify the return 
+             * event arguments as the server may not have responded to the client
+             * yet. 
+             */
+            static void PostProcess(HttpEntity entity, LinkedListNode<IHttpMiddleware>? current)
+            {
+                while (current != null)
+                {
+                    //Invoke mw handler on our event
+                    current.ValueRef.VolatilePostProcess(entity, ref entity.EventArgs);
+
+                    current = current.Next;
                 }
             }
-            //try the file as is
-            else if (FileOperations.FileExists(path))
-            {
-                //Get attributes
-                FileAttributes att = FileOperations.GetAttributes(path);
-                //Make sure the file is accessible and isn't an unsafe file
-                return ((att & Options.AllowedAttributes) > 0) && ((att & Options.DisallowedAttributes) == 0);
-            }
-            return false;
         }
-
-        /// <summary>
-        /// The internal service pool for the processor
-        /// </summary>
-        protected readonly HttpProcessorServicePool ServicePool = new();
-
-        ///<inheritdoc/>
-        public virtual EventProcessorConfig Options => config;
-
-        ///<inheritdoc/>
-        public string Hostname => config.Hostname;       
 
         ///<inheritdoc/>
         public virtual async ValueTask ClientConnectedAsync(IHttpEvent httpEvent)
         {
-            /*
-             * Dotnet guarantees atomic reads/writes from reference fields, these fields 
-             * can be loaded/unloaded at any time by dynamic plugin/service providers, 
-             * so we must cache references to any services we intend to use for the 
-             * duration of the request
-             */
-
-            ISessionProvider? sessions = ServicePool.SessionProvider;
-            IPageRouter? router = ServicePool.PageRouter;
-
-            //event cancellation token
-            HttpEntity entity = new(httpEvent, this);
-
-            //Set ambient processor context
+            // Set ambient processor context
             _currentProcessor.Value = this;
+
+            HttpEntity entity = new(httpEvent, this);
 
             try
             {
-                //If sessions are set, get a session for the current connection
-                if (sessions != null)
-                {
-                    //Get the session
-                    entity.EventSessionHandle = await sessions.GetSessionAsync(httpEvent, entity.EventCancellation)
-                                                    .ConfigureAwait(false);
-
-                    //If the processor had an error recovering the session, return the result to the processor
-                    if (entity.EventSessionHandle.EntityStatus != FileProcessArgs.Continue)
-                    {
-                        goto ProcessRoutine;
-                    }
-
-                    //Attach the new session to the entity
-                    entity.AttachSession();
-                }
-
                 try
                 {
-                    PreProcessEntity(entity, out entity.EventArgs);
-
-                    //If preprocess returned a value, exit
-                    if (entity.EventArgs != FileProcessArgs.Continue)
-                    {
-                        goto RespondAndExit;
-                    }
-
-                    //Exec middleware
-                    if (!await _middleware.ProcessAsync(entity).ConfigureAwait(false))
-                    {
-                        goto RespondAndExit;
-                    }
-
-                    if (!config.EndpointTable.IsEmpty)
-                    {
-                        //See if the virtual file is serviceable
-                        if (config.EndpointTable.TryGetEndpoint(entity.Server.Path, out IVirtualEndpoint<HttpEntity>? vf))
-                        {
-                            //Invoke the page handler process method
-                            VfReturnType rt = await vf.Process(entity)
-                                                .ConfigureAwait(false);
-
-                            //Process a virtual file
-                            GetArgsFromVirtualReturn(entity, rt, out entity.EventArgs);
-
-                            //If the entity was processed by the handler, exit
-                            if (entity.EventArgs != FileProcessArgs.Continue)
-                            {
-                                goto RespondAndExit;
-                            }
-                        }
-                    }
-
-                    //If no virtual processor handled the ws request, deny it
-                    if (entity.Server.IsWebSocketRequest)
-                    {
-                        entity.EventArgs = FileProcessArgs.Deny;
-                    }
-                    else
-                    {
-                        //Finally route the connection as a file
-                        entity.EventArgs = await RouteFileAsync(router, entity)
-                                            .ConfigureAwait(false);
-                    }
-
-                RespondAndExit:
-
-                    //Normal post-process
-                    _middleware.PostProcess(entity);
-
-                    //Call post processor method
-                    PostProcessEntity(entity, ref entity.EventArgs);
+                    await ProcessMiddlewareAsync(entity)
+                           .ConfigureAwait(false);
                 }
                 finally
                 {
-                    //Capture all session release exceptions 
+                    /*
+                     * LEGACY: If the internal session middleware attaches a session, 
+                     * we still need to clean it up. SessionHandle.ReleaseAsync() has 
+                     * and will continue to be safe to call regardless of session
+                     * provider state.
+                     */
+
+                    // Capture all session release exceptions 
                     try
                     {
                         //Release the session
@@ -229,10 +271,7 @@ namespace VNLib.Plugins.Essentials
                         config.Log.Error(ex, "Exception raised while releasing the associated session");
                     }
                 }
-
-            ProcessRoutine:
-
-                //Finally process the file
+                
                 ProcessRoutine(httpEvent, in entity.EventArgs);
             }
             catch (ContentTypeUnacceptableException)
@@ -281,295 +320,51 @@ namespace VNLib.Plugins.Essentials
         }
 
         /// <summary>
-        /// Accepts the entity to process a file for the selected <see cref="FileProcessArgs"/>
-        /// by user code and determines what file-system file to open and respond to the connection with.
+        /// Functions as the server's default response processor. It is called as long as all middleware 
+        /// has completed without exception. 
         /// </summary>
         /// <param name="entity">The entity to process the file for</param>
         /// <param name="args">The selected <see cref="FileProcessArgs"/> to determine what file to process</param>
+        /// <remarks>
+        /// This handler must always run to respond to connections when no response is set. Historically this 
+        /// function also served files when needed, now it only handles all fallback routines. 
+        /// </remarks>
         protected virtual void ProcessRoutine(IHttpEvent entity, ref readonly FileProcessArgs args)
         {
-            try
+            //Switch on routine
+            switch (args.Routine)
             {
-                string? filename = null;
-                //Switch on routine
-                switch (args.Routine)
-                {
-                    //Close the connection with an error state
-                    case FpRoutine.Error:
-                        CloseWithError(HttpStatusCode.InternalServerError, entity);
-                        return;
-                    //Redirect the user
-                    case FpRoutine.Redirect:
-                        //Set status code
-                        entity.Redirect(RedirectType.Found, args.Alternate);
-                        return;
-                    //Deny
-                    case FpRoutine.Deny:
-                        CloseWithError(HttpStatusCode.Forbidden, entity);
-                        return;
-                    // Return not found
-                    case FpRoutine.NotFound:
-                        CloseWithError(HttpStatusCode.NotFound, entity);
-                        return;
-                    //Serve other file
-                    case FpRoutine.ServeOther:
-                        {
-                            //Use the specified relative alternate path the user specified
-                            if (FindResourceInRoot(args.Alternate, out string otherPath))
-                            {
-                                filename = otherPath;
-                            }
-                        }
-                        break;
-                    //Normal file lookup
-                    case FpRoutine.Continue:
-                        {
-                            //Lookup the file based on the client requested local path
-                            if (FindResourceInRoot(entity.Server.Path, out string path))
-                            {
-                                filename = path;
-                            }
-                        }
-                        break;
-                    //The user indicated that the file is a fully qualified path, and should be treated directly
-                    case FpRoutine.ServeOtherFQ:
-                        {
-                            //Get the absolute path of the file rooted in the current server root and determine if it exists
-                            if (FindResourceInRoot(args.Alternate, true, out string fqPath))
-                            {
-                                filename = fqPath;
-                            }
-                        }
-                        break;
-                    //The user has indicated they handled all necessary action, and we will exit
-                    case FpRoutine.VirtualSkip:
-                        return;
-                    default:
-                        break;
-                }
+                case FpRoutine.VirtualSkip:
+                case FpRoutine.Continue:
+                    break;
 
-                //If the file was not set or the request method is not a GET (or HEAD), return not-found
-                if (filename == null || (entity.Server.Method & (HttpMethod.GET | HttpMethod.HEAD)) == 0)
-                {
+                // Close the connection with internal server error
+                case FpRoutine.Error:
+                    CloseWithError(HttpStatusCode.InternalServerError, entity);
+                    break;
+
+                // Redirect the client with a 302 status code
+                case FpRoutine.Redirect:
+                    entity.Redirect(RedirectType.Found, args.Alternate);
+                    break;
+               
+                case FpRoutine.Deny:
+                    CloseWithError(HttpStatusCode.Forbidden, entity);
+                    break;
+
+                case FpRoutine.NotFound:
                     CloseWithError(HttpStatusCode.NotFound, entity);
-                    return;
-                }
-
-                DateTime fileLastModified = File.GetLastWriteTimeUtc(filename);
-
-                //See if the last modified header was set
-                DateTimeOffset? ifModifiedSince = entity.Server.LastModified();
-
-                //If the header was set, check the date, if the file has been modified since, continue sending the file
-                if (ifModifiedSince.HasValue && ifModifiedSince.Value > fileLastModified)
-                {
-                    //File has not been modified 
-                    entity.CloseResponse(HttpStatusCode.NotModified);
-                    return;
-                }
-
-                //Get the content type of he file
-                ContentType fileType = HttpHelpers.GetContentTypeFromFile(filename);
-
-                if (!entity.Server.Accepts(fileType))
-                {
-                    //Unacceptable
-                    CloseWithError(HttpStatusCode.NotAcceptable, entity);
-                    return;
-                }
-
-                //set last modified time as the files last write time
-                entity.Server.LastModified(fileLastModified);
-
-
-                //Open the file handle directly, reading will always be sequentially read and async
-
-#pragma warning disable CA2000 // Dispose objects before losing scope
-                DirectFileStream dfs = DirectFileStream.Open(filename);
-#pragma warning restore CA2000 // Dispose objects before losing scope
-
-                long endOffset = checked((long)entity.Server.Range.End);
-                long startOffset = checked((long)entity.Server.Range.Start);
-
-                //Follows rfc7233 -> https://www.rfc-editor.org/rfc/rfc7233#section-1.2
-                switch (entity.Server.Range.RangeType)
-                {
-                    case HttpRangeType.FullRange:
-                        if (endOffset > dfs.Length || endOffset - startOffset < 0)
-                        {
-                            //The start offset is greater than the file length, return range not satisfiable
-                            entity.Server.Headers[HttpResponseHeader.ContentRange] = $"bytes */{dfs.Length}";
-                            entity.CloseResponse(HttpStatusCode.RequestedRangeNotSatisfiable);
-                        }
-                        else
-                        {
-                            //Seek the stream to the specified start position
-                            dfs.Seek(startOffset, SeekOrigin.Begin);
-
-                            //Set range header, by passing the actual full content size
-                            entity.SetContentRangeHeader(entity.Server.Range, dfs.Length);
-
-                            //Send the response, with actual response length (diff between stream length and position)
-                            entity.CloseResponse(HttpStatusCode.PartialContent, fileType, dfs, endOffset - startOffset + 1);
-                        }
-                        break;
-                    case HttpRangeType.FromStart:
-                        if (startOffset > dfs.Length)
-                        {
-                            //The start offset is greater than the file length, return range not satisfiable
-                            entity.Server.Headers[HttpResponseHeader.ContentRange] = $"bytes */{dfs.Length}";
-                            entity.CloseResponse(HttpStatusCode.RequestedRangeNotSatisfiable);
-                        }
-                        else
-                        {
-                            //Seek the stream to the specified start position
-                            dfs.Seek(startOffset, SeekOrigin.Begin);
-
-                            entity.SetContentRangeHeader(entity.Server.Range, dfs.Length);
-
-                            entity.CloseResponse(HttpStatusCode.PartialContent, fileType, dfs, dfs.Length - dfs.Position);
-                        }
-                        break;
-
-                    case HttpRangeType.FromEnd:
-                        if (endOffset > dfs.Length)
-                        {
-                            //The end offset is greater than the file length, return range not satisfiable
-                            entity.Server.Headers[HttpResponseHeader.ContentRange] = $"bytes */{dfs.Length}";
-                            entity.CloseResponse(HttpStatusCode.RequestedRangeNotSatisfiable);
-                        }
-                        else
-                        {
-                            //Seek the stream to the specified end position, server auto range will handle the rest
-                            dfs.Seek(-endOffset, SeekOrigin.End);
-
-                            entity.SetContentRangeHeader(entity.Server.Range, dfs.Length);
-
-                            entity.CloseResponse(HttpStatusCode.PartialContent, fileType, dfs, dfs.Length - dfs.Position);
-                        }
-                        break;
-                    //No range or invalid range (the server is supposed to ignore invalid ranges)
-                    default:
-                        //send the whole file
-                        entity.CloseResponse(HttpStatusCode.OK, fileType, dfs, dfs.Length);
-                        break;
-                }
-            }
-            catch (IOException ioe)
-            {
-                config.Log.Information(ioe, "Unhandled exception during file opening.");
-                CloseWithError(HttpStatusCode.Locked, entity);
-                return;
-            }
-            catch (Exception ex)
-            {
-                config.Log.Error(ex, "Unhandled exception during file opening.");
-                //Invoke the root error handler
-                CloseWithError(HttpStatusCode.InternalServerError, entity);
-                return;
-            }
-        }      
-
-        /// <summary>
-        /// Gets the <see cref="FileProcessArgs"/> that will finalize the response from the 
-        /// given <see cref="VfReturnType"/>
-        /// </summary>
-        /// <param name="entity">The entity to be processed</param>
-        /// <param name="returnType">The virtual file processor return type</param>
-        /// <param name="args">The process args to end processing for the virtual endpoint</param>
-        protected virtual void GetArgsFromVirtualReturn(HttpEntity entity, VfReturnType returnType, out FileProcessArgs args)
-        {
-            if (returnType == VfReturnType.VirtualSkip)
-            {
-                //Virtual file was handled by the handler
-                args = FileProcessArgs.VirtualSkip;
-                return;
-            }
-            else if (returnType == VfReturnType.ProcessAsFile)
-            {
-                args = FileProcessArgs.Continue;
-                return;
-            }
-
-            //If not a get request, process it directly
-            if (entity.Server.Method == HttpMethod.GET)
-            {
-                switch (returnType)
-                {
-                    case VfReturnType.Forbidden:
-                        args = FileProcessArgs.Deny;
-                        return;
-                    case VfReturnType.NotFound:
-                        args = FileProcessArgs.NotFound;
-                        return;
-                    case VfReturnType.Error:
-                        args = FileProcessArgs.Error;
-                        return;
-                    default:
-                        break;
-                }
-            }
-
-            switch (returnType)
-            {
-                case VfReturnType.Forbidden:
-                    entity.CloseResponse(HttpStatusCode.Forbidden);
                     break;
-                case VfReturnType.BadRequest:
-                    entity.CloseResponse(HttpStatusCode.BadRequest);
-                    break;
-                case VfReturnType.Error:
-                    entity.CloseResponse(HttpStatusCode.InternalServerError);
-                    break;
-                case VfReturnType.NotFound:
+
+                // Abnormal routines, middleware might be misconfigured
+                case FpRoutine.ServeOtherFQ:
+                case FpRoutine.ServeOther:
                 default:
-                    entity.CloseResponse(HttpStatusCode.NotFound);
-                    break;
-            }
-
-            args = FileProcessArgs.VirtualSkip;
-        }
-
-        /// <summary>
-        /// Determines the best <see cref="FileProcessArgs"/> processing response for the given connection.
-        /// Alternatively may respond to the entity directly.
-        /// </summary>
-        /// <param name="router">A reference to the current <see cref="IPageRouter"/> instance if configured</param>
-        /// <param name="entity">The http entity to process</param>
-        /// <returns>The results to return to the file processor, this method must return an argument</returns>
-        protected virtual ValueTask<FileProcessArgs> RouteFileAsync(IPageRouter? router, HttpEntity entity)
-        {
-            if (router != null)
-            {
-                //Route file async from the router reference
-                return router.RouteAsync(entity);
-            }
-            else
-            {
-                return ValueTask.FromResult(FileProcessArgs.Continue);
-            }
-        }
-
-        /// <summary>
-        /// Finds the file specified by the request and the server root the user has requested.
-        /// Determines if it exists, has permissions to access it, and allowed file attributes.
-        /// Also finds default files and files without extensions
-        /// </summary>
-        public bool FindResourceInRoot(string resourcePath, bool fullyQualified, out string path)
-        {
-            //Special case where user's can specify a fully qualified path (meant to reach a remote file, eg UNC/network share or other disk)
-            if (fullyQualified
-                && Path.IsPathRooted(resourcePath)
-                && Path.IsPathFullyQualified(resourcePath)
-                && FileOperations.FileExists(resourcePath)
-            )
-            {
-                path = resourcePath;
-                return true;
-            }
-            //Otherwise invoke non fully qualified path
-            return FindResourceInRoot(resourcePath, out path);
-        }
+                    config.Log.Warn("Middleware completed with a {routine} routine which was has no handler registered. Sending 404", args.Routine);
+                    CloseWithError(HttpStatusCode.NotFound, entity);
+                    break;                       
+            }     
+        }                  
 
         /// <summary>
         /// <para>
@@ -617,6 +412,47 @@ namespace VNLib.Plugins.Essentials
         /// <param name="chosenRoutine">The selected file processing routine for the given request</param>
         public abstract void PostProcessEntity(HttpEntity entity, ref FileProcessArgs chosenRoutine);
 
+        // TODO: Plan deprecation timeline for path lookups
+        #region Legacy FindResource Lookups
+
+        private bool FindFileResourceInternal(string resourcePath, out string path)
+        {
+            //Check after fully qualified path name because above is a special case
+            path = TranslateResourcePath(resourcePath);
+            string extension = Path.GetExtension(path);
+            //Make sure extension isn't blocked
+            if (Options.ExcludedExtensions.Contains(extension))
+            {
+                return false;
+            }
+            //Trailing / means dir, so look for a default file (index.html etc) first
+            if (Path.EndsInDirectorySeparator(path))
+            {
+                string comp = path;
+                //Find default file if blank
+                foreach (string d in Options.DefaultFiles)
+                {
+                    path = Path.Combine(comp, d);
+                    if (FileOperations.FileExists(path))
+                    {
+                        //Get attributes
+                        FileAttributes att = FileOperations.GetAttributes(path);
+                        //Make sure the file is accessible and isn't an unsafe file
+                        return ((att & Options.AllowedAttributes) > 0) && ((att & Options.DisallowedAttributes) == 0);
+                    }
+                }
+            }
+            //try the file as is
+            else if (FileOperations.FileExists(path))
+            {
+                //Get attributes
+                FileAttributes att = FileOperations.GetAttributes(path);
+                //Make sure the file is accessible and isn't an unsafe file
+                return ((att & Options.AllowedAttributes) > 0) && ((att & Options.DisallowedAttributes) == 0);
+            }
+            return false;
+        }     
+
         /// <summary>
         /// Determines if a requested resource exists within the <see cref="EventProcessor"/> and is allowed to be accessed.
         /// </summary>
@@ -640,7 +476,30 @@ namespace VNLib.Plugins.Essentials
             }
 
             return false;
-        }       
+        }
+
+        /// <summary>
+        /// Finds the file specified by the request and the server root the user has requested.
+        /// Determines if it exists, has permissions to access it, and allowed file attributes.
+        /// Also finds default files and files without extensions
+        /// </summary>
+        public bool FindResourceInRoot(string resourcePath, bool fullyQualified, out string path)
+        {
+            //Special case where user's can specify a fully qualified path (meant to reach a remote file, eg UNC/network share or other disk)
+            if (fullyQualified
+                && Path.IsPathRooted(resourcePath)
+                && Path.IsPathFullyQualified(resourcePath)
+                && FileOperations.FileExists(resourcePath)
+            )
+            {
+                path = resourcePath;
+                return true;
+            }
+            //Otherwise invoke non fully qualified path
+            return FindResourceInRoot(resourcePath, out path);
+        }
+
+        #endregion
 
         /*
          * 4-9-26
@@ -650,15 +509,21 @@ namespace VNLib.Plugins.Essentials
          * 
          * External code relies on the Types array and the SetService method to set and update
          * services at runtime, so those are maintained as internal fields 
+         * 
+         * 12-2016 
+         * Backward compat refactor again that simply wraps and exports the service in
+         * it's internal middleware wrapper and injects it into the middleware chain.
          */
 
         /// <summary>
         /// A pool of services that an <see cref="EventProcessor"/> will use can be exchanged at runtime
         /// </summary>
-        protected sealed class HttpProcessorServicePool
+        protected sealed class HttpProcessorServicePool(IHttpMiddlewareChain middleware)
         {
-            internal ISessionProvider? SessionProvider;
-            internal IPageRouter? PageRouter;
+            private readonly object _lock = new();
+
+            private SessionCompatMiddleware? _sessionMw;
+            private PageRouterCompatMiddleware? _routerMw;
 
             /// <summary>
             /// Gets all of the desired types for the service pool
@@ -678,24 +543,108 @@ namespace VNLib.Plugins.Essentials
             {
                 ArgumentNullException.ThrowIfNull(service);
 
-                //Validate the instance matches the requested service type
+                // Validate the instance matches the requested service type
                 if (instance is not null && !service.IsInstanceOfType(instance))
                 {
                     throw new ArgumentException("The instance does not match the service type", nameof(instance));
                 }
 
+                bool remove = instance == null;
+
                 // Capture session providers and/or page routers from supplied type
-                // attempt to publish them across all processors using volatile write.
+                // and wrap them in middleware then publish
+                // Results must be stored to remove properly later
                 if (service.IsAssignableTo(typeof(ISessionProvider)))
                 {
-                    Volatile.Write(ref SessionProvider, (ISessionProvider?)instance);
+                    if (remove)
+                    {
+                        lock(_lock)
+                        {
+                            if (_sessionMw is not null)
+                            {
+                                middleware.Remove(_sessionMw);
+                                _sessionMw = null;
+                            }
+                        }
+                    }
+                    else
+                    {
+                        SessionCompatMiddleware sessionMw = new((ISessionProvider)instance!);
+                        lock(_lock)
+                        {
+                            // An existing processor is getting overridden, remove before adding new one
+                            if (_sessionMw is not null)
+                            {
+                                middleware.Remove(_sessionMw);
+                            }
+
+                            middleware.Add(sessionMw);
+                            _sessionMw = sessionMw;
+                        }
+                    }
                 }
 
                 if (service.IsAssignableTo(typeof(IPageRouter)))
                 {
-                    Volatile.Write(ref PageRouter, (IPageRouter?)instance);
+                    if (remove)
+                    {
+                        lock (_lock)
+                        {
+                            if (_routerMw is not null)
+                            {
+                                middleware.Remove(_routerMw);
+                                _routerMw = null;
+                            }
+                        }
+                    }
+                    else
+                    {
+                        PageRouterCompatMiddleware routerMw = new((IPageRouter)instance!);
+                        lock (_lock)
+                        {
+                            // Existing router, remove before replacing it
+                            if (_routerMw is not null)
+                            {
+                                middleware.Remove(_routerMw);
+                            }
+
+                            middleware.Add(routerMw);
+                            _routerMw = routerMw;
+                        }
+                    }
                 }
-            }          
+            }
+        }
+
+        // Run just after sessions are loaded for backward compat
+        [MiddlewareImpl(Priority = MiddlewarePriority.SessionCompat - 1)]
+        private sealed class PreProcessCompatMiddleware(PreProcessCompatMiddleware.PreProcessFunc func) 
+            : IHttpMiddleware
+        {
+            public delegate void PreProcessFunc(HttpEntity entity, out FileProcessArgs args);
+
+            /// <inheritdoc/>
+            public ValueTask<FileProcessArgs> ProcessAsync(HttpEntity entity)
+            {
+                func.Invoke(entity, out FileProcessArgs args);
+                return ValueTask.FromResult(args);
+            }
+        }
+       
+        // Just after all internal priority range
+        [MiddlewareImpl(Priority = MiddlewarePriority.InternalMin - 1)]
+        private sealed class PostProcessCompatMiddleware(PostProcessCompatMiddleware.PostProcessFunc func)
+            : IHttpMiddleware
+        {
+            public delegate void PostProcessFunc(HttpEntity entity, ref FileProcessArgs args);
+
+            /// <inheritdoc/>
+            public ValueTask<FileProcessArgs> ProcessAsync(HttpEntity entity) 
+                => ValueTask.FromResult(FileProcessArgs.Continue);
+
+            /// <inheritdoc/>
+            void IHttpMiddleware.VolatilePostProcess(HttpEntity entity, ref FileProcessArgs currentArgs)
+                => func.Invoke(entity, ref currentArgs);
         }
     }
 }
