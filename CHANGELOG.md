@@ -24,6 +24,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Obsolete `MiddlewareImplOptions.SecurityCritical` and instead prefer assigning `MiddlewareImplAttribute.Priority` on security-critical middleware - (essentials) [455f38b](https://git.vaughnnugent.com/cgit/vnuge/vnlib-core.git?id=455f38b9f87f9d7253f52edd52785364a11b03a9)  
 - Update and correct docs for `IHttpMiddleware` interface - (essentials) [2d86687](https://git.vaughnnugent.com/cgit/vnuge/vnlib-core.git/commit/?id=2d86687648535c2f6415c91d0d17377b76aca375)
 - Establish fixed webserver internal middleware (blacklist, whitelist, cors) priorities - (webserver) [6aea044](https://git.vaughnnugent.com/cgit/vnuge/vnlib-core.git/commit/?id=6aea044c5bacc740464faf745cf37c638c702404)
+- **Behavior Change:** internal EventProcessor no longer denies websocket upgrades during file processing, now follow normal unhandled request flow - (essentials) [0ada717](https://git.vaughnnugent.com/cgit/vnuge/vnlib-core.git/commit/?id=0ada7173aaf0e323f8930c81f382ab1269b1ee20)
 
 ### Fixed
 
