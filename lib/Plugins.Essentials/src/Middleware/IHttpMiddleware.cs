@@ -1,5 +1,5 @@
-﻿/*
-* Copyright (c) 2024 Vaughn Nugent
+/*
+* Copyright (c) 2026 Vaughn Nugent
 * 
 * Library: VNLib
 * Package: VNLib.Plugins.Essentials
@@ -28,8 +28,10 @@ namespace VNLib.Plugins.Essentials.Middleware
 {
 
     /// <summary>
-    /// Represents a low level intermediate request processor with high privilages, meant to add 
-    /// functionality to entity processing.
+    /// Primary component of vnlib http event processing. Adds request-response functionality
+    /// to an http service. Used within the processing pipeline to do processing work on 
+    /// <see cref="HttpEntity"/>. Use <see cref="MiddlewareImplAttribute"/> to declare ordering
+    /// priority
     /// </summary>
     public interface IHttpMiddleware
     {
@@ -42,15 +44,20 @@ namespace VNLib.Plugins.Essentials.Middleware
         ValueTask<FileProcessArgs> ProcessAsync(HttpEntity entity);
 
         /// <summary>
+        /// <para>
         /// Post processes an HTTP entity with possible file selection. May optionally mutate the 
         /// current arguments before the event processor completes a response. 
+        /// </para>
+        /// <para>
+        /// Generally this function should simply observe results as the entity may already have been 
+        /// configured for a response, such as by a virtual routine. You should inspect the current arguments
+        /// before mutating the reference.
+        /// </para>
         /// </summary>
         /// <param name="entity">The entity that has been processes and is ready to close</param>
         /// <param name="currentArgs">The current file processor arguments</param>
         /// <remarks>
-        /// Generally this function should simply observe results as the entity may already have been 
-        /// configured for a response, such as by a virtual routine. You should inspect the current arguments
-        /// before mutating the reference.
+        /// Exceptions raised will interrupt middleware processing and immediately stop.
         /// </remarks>
         virtual void VolatilePostProcess(HttpEntity entity, ref FileProcessArgs currentArgs)
         { }
