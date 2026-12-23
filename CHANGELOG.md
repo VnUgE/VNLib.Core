@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Add `Priority` property to `MiddlewareImplAttribute` that accepts a signed 32-bit int to assign middleware processing priority(ordering) - (essentials) [455f38b](https://git.vaughnnugent.com/cgit/vnuge/vnlib-core.git?id=455f38b9f87f9d7253f52edd52785364a11b03a9)
+
 ### Changed
 
 - Updated mimalloc from v3.3.2 to v3.5.3 and disabled sampled profiling in distribution builds - (mimalloc) [178b720](https://git.vaughnnugent.com/cgit/vnuge/vnlib-core.git/commit/?id=178b720eeca1bc0ba5fc09dfa1521fca75396876)
@@ -17,6 +21,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Updated brotli to v1.2.1 (CVE-2026-111497) and cherry-picked compound dictionary overflow check (4792c8e) - (compression) [0d440da](https://git.vaughnnugent.com/cgit/vnuge/vnlib-core.git/commit/?id=0d440dadff0985e25fc1e9b7995bcd47a9bfa912)
 - Refactors and improves vector memmove and better handles overlapping buffer regions - (utils) [696a2cc](https://git.vaughnnugent.com/cgit/vnuge/vnlib-core.git/commit/?id=696a2ccbef89c0f9bbefdcd03c017e4f5f6dbfcb)
 - Obsolete `MemoryUtil.AcceleratedMemmove<T>` making acceleration automatic and cannot be forced. Use `MemoryUtil.Memmove<T>` instead - (utils) [696a2cc](https://git.vaughnnugent.com/cgit/vnuge/vnlib-core.git/commit/?id=696a2ccbef89c0f9bbefdcd03c017e4f5f6dbfcb)
+- Obsolete `MiddlewareImplOptions.SecurityCritical` and instead prefer assigning `MiddlewareImplAttribute.Priority` on security-critical middleware - (essentials) [455f38b](https://git.vaughnnugent.com/cgit/vnuge/vnlib-core.git?id=455f38b9f87f9d7253f52edd52785364a11b03a9)  
+- Update and correct docs for `IHttpMiddleware` interface - (essentials) [2d86687](https://git.vaughnnugent.com/cgit/vnuge/vnlib-core.git/commit/?id=2d86687648535c2f6415c91d0d17377b76aca375)
+- Establish fixed webserver internal middleware (blacklist, whitelist, cors) priorities - (webserver) [6aea044](https://git.vaughnnugent.com/cgit/vnuge/vnlib-core.git/commit/?id=6aea044c5bacc740464faf745cf37c638c702404)
 
 ### Fixed
 
@@ -24,6 +31,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Fixed `VnMemoryStream.Seek()` returning zero for `SeekOrigin.End` offsets instead of the position from the end of the stream - (utils) [3a081a9](https://git.vaughnnugent.com/cgit/vnuge/vnlib-core.git/commit/?id=3a081a9f6b9f5a1d1fc3873fcd50d942cffa724c)
 - `FBMClient.StreamDataAsync()` now sends complete requests and safely terminates or aborts streamed messages - (fbm) [1ae23df](https://git.vaughnnugent.com/cgit/vnuge/vnlib-core.git/commit/?id=1ae23df58760fe96816a82f5a6b22d45934bf7f7), [eeb7637](https://git.vaughnnugent.com/cgit/vnuge/vnlib-core.git/commit/?id=eeb76377b0d33ea649eb5442bc1f77c8dbeb8bec)
 - Hardened FBM response handling for short frames and oversized messages - (fbm) [a29e743](https://git.vaughnnugent.com/cgit/vnuge/vnlib-core.git/commit/?id=a29e7434e3ff7e18fa9fa7ee250d02550b258fcc), [eeb7637](https://git.vaughnnugent.com/cgit/vnuge/vnlib-core.git/commit/?id=eeb76377b0d33ea649eb5442bc1f77c8dbeb8bec)
+- Fixed a bug in internal middleware chain impl that could allow a race condition due to improper locking - (essentials) [f189edc](https://git.vaughnnugent.com/cgit/vnuge/vnlib-core.git/commit/?id=f189edc69946c908fcc05e82a30a48fc45dd3a5d)
 
 ## [0.2.0] - 2026-09-23
 
