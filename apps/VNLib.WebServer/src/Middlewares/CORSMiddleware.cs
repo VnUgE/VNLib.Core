@@ -1,4 +1,4 @@
-﻿/*
+/*
 * Copyright (c) 2026 Vaughn Nugent
 * 
 * Library: VNLib
@@ -42,8 +42,8 @@ namespace VNLib.WebServer.Middlewares
     /// Adds HTTP CORS protection to http servers
     /// </summary>
     /// <param name="Log"></param>
-    /// <param name="VirtualHostOptions"></param>
-    [MiddlewareImpl(MiddlewareImplOptions.SecurityCritical)]
+    /// <param name="secConfig"></param>
+    [MiddlewareImpl(Priority = 5)]
     internal sealed class CORSMiddleware(ILogProvider Log, CorsSecurityConfig secConfig) : IHttpMiddleware
     {
         private readonly FrozenSet<string> _corsAuthority = secConfig.AllowedCorsAuthority.ToFrozenSet(StringComparer.OrdinalIgnoreCase);

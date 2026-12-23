@@ -1,5 +1,5 @@
-﻿/*
-* Copyright (c) 2024 Vaughn Nugent
+/*
+* Copyright (c) 2026 Vaughn Nugent
 * 
 * Library: VNLib
 * Package: VNLib.WebServer
@@ -32,7 +32,7 @@ using VNLib.Plugins.Essentials.Middleware;
 
 namespace VNLib.WebServer.Middlewares
 {
-    [MiddlewareImpl(MiddlewareImplOptions.SecurityCritical)]
+    [MiddlewareImpl(Priority = 50)]
     internal sealed class IpBlacklistMiddleware(ILogProvider Log, FrozenSet<IPAddress> Blacklist) : IHttpMiddleware
     {
         public ValueTask<FileProcessArgs> ProcessAsync(HttpEntity entity)

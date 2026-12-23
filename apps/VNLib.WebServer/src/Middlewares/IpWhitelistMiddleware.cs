@@ -1,4 +1,4 @@
-﻿/*
+/*
 * Copyright (c) 2026 Vaughn Nugent
 * 
 * Library: VNLib
@@ -36,7 +36,7 @@ namespace VNLib.WebServer.Middlewares
      * Middleware that matches clients real ip addresses against a whitelist
      * and blocks them if they are not on the list
      */
-    [MiddlewareImpl(MiddlewareImplOptions.SecurityCritical)]
+    [MiddlewareImpl(Priority = 50)]
     internal sealed class IpWhitelistMiddleware(ILogProvider Log, FrozenSet<IPAddress> WhiteList) : IHttpMiddleware
     {
         public ValueTask<FileProcessArgs> ProcessAsync(HttpEntity entity)
