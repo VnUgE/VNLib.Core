@@ -1,5 +1,5 @@
-﻿/*
-* Copyright (c) 2023 Vaughn Nugent
+/*
+* Copyright (c) 2026 Vaughn Nugent
 * 
 * Library: VNLib
 * Package: VNLib.Plugins.Essentials
@@ -28,7 +28,7 @@ using System;
 namespace VNLib.Plugins.Essentials.Middleware
 {
     /// <summary>
-    /// Implementation flags for midleware implementations
+    /// Implementation flags for middleware implementations
     /// </summary>
     [Flags]
     public enum MiddlewareImplOptions
@@ -37,10 +37,12 @@ namespace VNLib.Plugins.Essentials.Middleware
         /// No flags
         /// </summary>
         None = 0x00,
+
         /// <summary>
         /// Prioritizes a middleware instance in the chain because
         /// it is required for security purposes
         /// </summary>
+        [Obsolete("Prefer assigning higher priority to middleware")]
         SecurityCritical = 0x01
     }
 }
