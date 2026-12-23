@@ -58,7 +58,7 @@ namespace VNLib.Plugins.Essentials
         /// <remarks>
         /// If derived, may be overridden to provide a custom middleware chain
         /// </remarks>
-        public IHttpMiddlewareChain MiddlewareChain { get; init; } = new SemiConistentMiddlewareChain();
+        public IHttpMiddlewareChain MiddlewareChain { get; init; } = new SemiConsistentMiddlewareChain();
 
         /// <summary>
         /// The name of a default file to search for within a directory if no file is specified (index.html).
