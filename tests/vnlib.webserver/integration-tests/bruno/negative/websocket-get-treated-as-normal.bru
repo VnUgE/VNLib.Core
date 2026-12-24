@@ -1,0 +1,31 @@
+meta {
+  name: websocket-get-treated-as-normal
+  type: http
+  seq: 10
+}
+
+get {
+  url: {{baseUrl}}/
+}
+
+headers {
+  Upgrade: websocket
+  Connection: Upgrade
+  Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==
+  Sec-WebSocket-Version: 13
+}
+
+tests {
+  test("status is 200", function() {
+    expect(res.status).to.equal(200);
+  });
+
+  test("websocket request is treated as normal GET", function() {
+    expect(res.headers['content-type']).to.include('text/html');
+    expect(res.body).to.include("CI-INDEX-FILE");
+  });
+
+  test("no websocket upgrade performed", function() {
+    expect(res.headers['upgrade']).to.be.undefined;
+  });
+}
