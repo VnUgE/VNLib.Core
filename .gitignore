@@ -372,3 +372,11 @@ lib/Net.Compression/vnlib_compress/third-party/*
 
 #enable the souce directory called "build" from zstd vendored source 
 !lib/Net.Compression/vnlib_compress/zstd/build/*
+
+# ignore CI test workspace dir
+/tests/vnlib.webserver/integration-tests/workspace
+
+# ignore mise local install dir, but keep lock sidecars for npm packages
+/ci/.mise/*
+!/ci/.mise/locks/
+!/ci/.mise/locks/**

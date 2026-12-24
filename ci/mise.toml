@@ -19,6 +19,11 @@ cmake = "4.5"
 task = "3.55"
 "dotnet:GitVersion.Tool" = "6.4.0"
 
+# tools for webserver http ci tests, lazy to avoid hard install
+node = { version = "latest", lazy = true }
+process-compose = { version = "1.124", lazy = true, lazy_bins = ["process-compose"] }
+"npm:@usebruno/cli" = { version = "4.2.0", lazy = true, lazy_bins = ["bru"] }
+
 [tools."http:vnbuild"]
 version = "1.3.0-alpha.21"
 postinstall = "chmod +x $MISE_TOOL_INSTALL_PATH/vnbuild"
@@ -48,3 +53,11 @@ run = 'vnbuild build --no-delay'
 [tasks.vnbuild-publish]
 dir = '../'
 run = 'vnbuild publish'
+
+[tasks.webserver-ci-tests]
+description = 'Configures and runs webserver integration tests'
+dir = '../tests/vnlib.webserver/integration-tests'
+run = [
+	'task setup-server',
+	'process-compose run tests --no-server'
+]
