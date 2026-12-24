@@ -72,8 +72,6 @@ namespace VNLib.Plugins.Essentials.Content
                 return VirtualSkip(entity, HttpStatusCode.NotAcceptable);
             }
 
-            config.Logger.Verbose("Sending file {file} for request {req}", fileName, entity.GetHashCode());
-
             SafeFileHandle? fileHandle = null;
 
             try
