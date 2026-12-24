@@ -1,0 +1,35 @@
+meta {
+  name: post-echo-no-header
+  type: http
+  seq: 16
+}
+
+post {
+  url: {{baseUrl}}/test/echo
+}
+
+headers {
+  content-type: application/json
+}
+
+body {
+  {
+    "message": "ping-no-header"
+  }
+}
+
+tests {
+  test("status is 200", function() {
+    expect(res.status).to.equal(200);
+  });
+
+  test("echoedHeader is null when header absent", function() {
+    expect(res.body.success).to.equal(true);
+    expect(res.body.message).to.equal("ping-no-header");
+    expect(res.body.echoedHeader).to.be.undefined;
+  });
+
+  test("responds with json", function() {
+    expect(res.headers['content-type']).to.include('application/json');
+  });
+}
