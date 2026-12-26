@@ -103,6 +103,33 @@ namespace VNLib.Plugins.Essentials.Tests
         }
 
         /// <summary>
+        /// Confirms that removing a pager router middleware removes the page router compat middleware
+        /// after it's been added
+        /// </summary>
+        [TestMethod]
+        public void EventProcessor_RemovesDynamic_PageRouterCompatMwToChain()
+        {
+            TestProcessor tp = GetProcessor();
+
+            // Inject new dummy provider
+            tp.AddDynamicService(typeof(IPageRouter), instance: new DummyPageRouter(FileProcessArgs.Continue));
+
+            // Should have a single page router middleware loaded now
+            Assert.ContainsSingle(
+                mw => mw is PageRouterCompatMiddleware,
+                EnumerateMwChain(tp.Options.MiddlewareChain)
+            );
+       
+            tp.RemoveDynamicService(typeof(IPageRouter));
+
+            // Middleware should have been removed from the chain
+            Assert.DoesNotContain(
+                mw => mw is PageRouterCompatMiddleware,
+                EnumerateMwChain(tp.Options.MiddlewareChain)
+            );
+        }
+
+        /// <summary>
         /// Confirms that the new "service pool" correctly detects and injects matching 
         /// compat middleware for <see cref="ISessionProvider"/> runtime injection
         /// </summary>
@@ -122,6 +149,33 @@ namespace VNLib.Plugins.Essentials.Tests
 
             // Should have a single session middleware loaded now
             Assert.ContainsSingle(
+                mw => mw is SessionCompatMiddleware,
+                EnumerateMwChain(tp.Options.MiddlewareChain)
+            );
+        }
+
+        /// <summary>
+        /// Confirms that removing a session middleware removes the session compat middleware
+        /// after it's been added
+        /// </summary>
+        [TestMethod]
+        public void EventProcessor_RemovesDynamic_SessionCompatMwToChain()
+        {
+            TestProcessor tp = GetProcessor();
+
+            // Inject new dummy provider
+            tp.AddDynamicService(typeof(ISessionProvider), instance: new DummySessionProvider());
+
+            // Should have a single session middleware loaded now
+            Assert.ContainsSingle(
+                mw => mw is SessionCompatMiddleware,
+                EnumerateMwChain(tp.Options.MiddlewareChain)
+            );
+            
+            tp.RemoveDynamicService(typeof(ISessionProvider));
+
+            // Middleware should have been removed from the chain
+            Assert.DoesNotContain(
                 mw => mw is SessionCompatMiddleware,
                 EnumerateMwChain(tp.Options.MiddlewareChain)
             );
