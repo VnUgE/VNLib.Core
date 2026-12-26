@@ -210,70 +210,76 @@ namespace VNLib.Plugins.Essentials
             }
 
             /*
-             * If the underlying stream is actually a memory stream, 
-             * create a wrapper for it to read as a memory response.
-             * This is done to avoid a user-space copy since we can 
-             * get access to access the internal buffer
-             * 
-             * Stream length also should not cause an integer overflow,
-             * which also mean position is assumed not to overflow 
-             * or cause an overflow during reading
-             * 
-             * Finally not all memory streams allow fetching the internal 
-             * buffer, so check that it can be acquired.
+             * Can optimize stream reading performance if we can recover an underlying stream type.
+             * Most memory and file stream types can be optimized with sequential forward reading only.
              */
-            if (
-                stream is MemoryStream ms && 
-                length < int.MaxValue && 
-                ms.TryGetBuffer(out ArraySegment<byte> arrSeg)
-            )
+            switch (stream)
             {
-                _entity.CloseResponse(
-                    code,
-                    type,
-                    entity: new MemStreamWrapper(in arrSeg, ms, (int)length)
-                );
+                /*
+                * If the underlying stream is actually a memory stream, 
+                * create a wrapper for it to read as a memory response.
+                * This is done to avoid a user-space copy since we can 
+                * get access to access the internal buffer
+                * 
+                * Stream length also should not cause an integer overflow,
+                * which also mean position is assumed not to overflow 
+                * or cause an overflow during reading
+                * 
+                * Finally not all memory streams allow fetching the internal 
+                * buffer, so check that it can be acquired.
+                */
+                case MemoryStream ms when length < int.MaxValue && ms.TryGetBuffer(out ArraySegment<byte> arrSeg):
+                    {
+                        _entity.CloseResponse(
+                           code,
+                           type,
+                           entity: new MemStreamWrapper(in arrSeg, ms, (int)length)
+                       );
+                    }
+                    break;
 
-                return;
-            }
+                /*
+                * Readonly vn streams can also use a shortcut to avoid http buffer allocation and 
+                * async streaming. This is done by wrapping the stream in a memory response reader
+                * 
+                * Vnstream can only use the AsMemory() method if the buffer is smaller than int32.
+                * 
+                * Allocating a memory manager requires that the stream is readonly
+                */
+                case VnMemoryStream vms when length < int.MaxValue:
+                    {
+                        _entity.CloseResponse(
+                            code,
+                            type,
+                            entity: new VnStreamWrapper(vms, (int)length)
+                        );
+                    }
+                    break;
 
-            /*
-             * Readonly vn streams can also use a shortcut to avoid http buffer allocation and 
-             * async streaming. This is done by wrapping the stream in a memory response reader
-             * 
-             * Vnstream can only use the AsMemory() method if the buffer is smaller than int32.
-             * 
-             * Allocating a memory manager requires that the stream is readonly
-             */
-            if (stream is VnMemoryStream vms && length < int.MaxValue)
-            {
-                _entity.CloseResponse(
-                   code,
-                   type,
-                   entity: new VnStreamWrapper(vms, (int)length)
-                );
+                /*
+                 * Files can have a bit more performance using the RandomAccess library when reading
+                 * sequential segments without buffering. It avoids a user-space copy and async reading
+                 * performance without the file being opened as async.
+                  */
+                case FileStream fs:
+                    {
+                        DirectFileStream dfs = new(fs.SafeFileHandle);
 
-                return;
-            }
+                        // If base stream has a position, set the dfs file position to match
+                        if (fs.Position > 0)
+                        {
+                            dfs.Seek(fs.Position, SeekOrigin.Begin);
+                        }
 
-            /*
-             * Files can have a bit more performance using the RandomAccess library when reading
-             * sequential segments without buffering. It avoids a user-space copy and async reading
-             * performance without the file being opened as async.
-             */
-            if (stream is FileStream fs)
-            {
-                _entity.CloseResponse(
-                    code,
-                    type,
-                    entity: new DirectFileStream(fs.SafeFileHandle),
-                    length
-                );
+                        _entity.CloseResponse(code, type, entity: dfs, length);
+                    }
+                    break;
 
-                return;
-            }
-
-            _entity.CloseResponse(code, type, stream, length);
+                // No optimization, pass-through
+                default:
+                    _entity.CloseResponse(code, type, stream, length);
+                    break;
+            }            
         }
 
         ///<inheritdoc/>
@@ -350,7 +356,6 @@ namespace VNLib.Plugins.Essentials
             ///<inheritdoc/>
             public ReadOnlyMemory<byte> GetMemory() => _memory.Slice(read, Remaining);
         }
-
 
         private sealed class MemStreamWrapper(ref readonly ArraySegment<byte> data, MemoryStream stream, int length) : IMemoryResponseReader
         {
