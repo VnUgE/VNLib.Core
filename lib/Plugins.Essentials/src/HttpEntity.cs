@@ -260,17 +260,17 @@ namespace VNLib.Plugins.Essentials
                  * Files can have a bit more performance using the RandomAccess library when reading
                  * sequential segments without buffering. It avoids a user-space copy and async reading
                  * performance without the file being opened as async.
-                  */
+                 */
                 case FileStream fs:
                     {
                         DirectFileStream dfs = new(fs.SafeFileHandle);
 
-                        // If base stream has a position, set the dfs file position to match
-                        if (fs.Position > 0)
+                        // Transfer ownership of the handle to DirectFileStream. The caller must not use the original FileStream after CloseResponse.
+                        // Respect the current position and adjust length to remaining bytes to match MemStreamWrapper semantics.
+                        if (fs.CanSeek)
                         {
                             dfs.Seek(fs.Position, SeekOrigin.Begin);
                         }
-
                         _entity.CloseResponse(code, type, entity: dfs, length);
                     }
                     break;
