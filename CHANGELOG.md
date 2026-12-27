@@ -1,4 +1,4 @@
-# Changelog
+﻿# Changelog
 
 All notable changes to this project will be documented in this file.
 
@@ -32,6 +32,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Fixed `VnMemoryStream.Seek()` returning zero for `SeekOrigin.End` offsets instead of the position from the end of the stream - (utils) [3a081a9](https://git.vaughnnugent.com/cgit/vnuge/vnlib-core.git/commit/?id=3a081a9f6b9f5a1d1fc3873fcd50d942cffa724c)
 - `FBMClient.StreamDataAsync()` now sends complete requests and safely terminates or aborts streamed messages - (fbm) [1ae23df](https://git.vaughnnugent.com/cgit/vnuge/vnlib-core.git/commit/?id=1ae23df58760fe96816a82f5a6b22d45934bf7f7), [eeb7637](https://git.vaughnnugent.com/cgit/vnuge/vnlib-core.git/commit/?id=eeb76377b0d33ea649eb5442bc1f77c8dbeb8bec)
 - Hardened FBM response handling for short frames and oversized messages - (fbm) [a29e743](https://git.vaughnnugent.com/cgit/vnuge/vnlib-core.git/commit/?id=a29e7434e3ff7e18fa9fa7ee250d02550b258fcc), [eeb7637](https://git.vaughnnugent.com/cgit/vnuge/vnlib-core.git/commit/?id=eeb76377b0d33ea649eb5442bc1f77c8dbeb8bec)
+- Fixed a bug (#87) in `HttpEntity.CloseResponse()` filestream optimization ignoring initial stream position - (essentials) [153803d](https://git.vaughnnugent.com/cgit/vnuge/vnlib-core.git/commit/?id=153803dd8f1bd3ccd25cbf0a480c7b31a8f6c516)
 - Fixed a bug in internal middleware chain impl that could allow a race condition due to improper locking - (essentials) [f189edc](https://git.vaughnnugent.com/cgit/vnuge/vnlib-core.git/commit/?id=f189edc69946c908fcc05e82a30a48fc45dd3a5d)
 
 ## [0.2.0] - 2026-09-23
