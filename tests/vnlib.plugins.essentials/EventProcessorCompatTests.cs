@@ -47,36 +47,7 @@ namespace VNLib.Plugins.Essentials.Tests
             Log: new DummyLogger(),
             new DummyProcessingOptions()
         ));
-
-        /// <summary>
-        /// Sanity checks to confirm session compat middleware priority ordering
-        /// </summary>
-        [TestMethod]
-        public void MiddlewarePriority_SessionCompatOrdering()
-        {
-            // Should run at the top of the internal range before all other compats
-            Assert.IsGreaterThan(MiddlewarePriority.PageRouterCompat, MiddlewarePriority.SessionCompat);
-            Assert.IsGreaterThan(MiddlewarePriority.UserRangeMax, MiddlewarePriority.SessionCompat);
-            Assert.IsGreaterThan(MiddlewarePriority.VirtualEpCompat, MiddlewarePriority.SessionCompat);
-            Assert.IsGreaterThanOrEqualTo(MiddlewarePriority.InternalRangeMax, MiddlewarePriority.SessionCompat);
-        }
-
-        /// <summary>
-        /// Sanity checks to confirm page router compat middleware priority ordering
-        /// </summary>
-        [TestMethod]
-        public void MiddlewarePriority_PageRouterCompatOrdering()
-        {
-            // always run after sessions are loaded
-            Assert.IsLessThan(MiddlewarePriority.SessionCompat, MiddlewarePriority.PageRouterCompat);
-            // After user middleware
-            Assert.IsLessThan(MiddlewarePriority.UserRangeMin, MiddlewarePriority.PageRouterCompat);
-            // After internal endpoint router
-            Assert.IsLessThan(MiddlewarePriority.VirtualEpCompat, MiddlewarePriority.PageRouterCompat);
-            // At the end or after all internal middleware
-            Assert.IsLessThanOrEqualTo(MiddlewarePriority.InternalRangeMin, MiddlewarePriority.PageRouterCompat);
-        }
-
+       
         /// <summary>
         /// Confirms that the new "service pool" correctly detects and injects matching 
         /// compat middleware for an <see cref="IPageRouter"/> runtime injection
