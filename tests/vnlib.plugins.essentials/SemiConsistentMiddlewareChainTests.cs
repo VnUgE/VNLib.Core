@@ -36,6 +36,9 @@ namespace VNLib.Plugins.Essentials.Tests
     [TestClass]
     public sealed class SemiConsistentMiddlewareChainTests
     {
+
+        #region Add
+
         /// <summary>
         /// Verifies that adding middleware items to an empty chain 
         /// increases the chain count and makes the item reachable 
@@ -200,7 +203,6 @@ namespace VNLib.Plugins.Essentials.Tests
             Assert.IsExactInstanceOfType<BaseAttributedForOverrideMw>(arr[1]);
         }
 
-
         /// <summary>
         /// Verifies that adding items to the chain does not mutate a previously 
         /// captured snapshot of the chain.
@@ -257,6 +259,10 @@ namespace VNLib.Plugins.Essentials.Tests
             Assert.IsExactInstanceOfType<HighestPriorityMw>(arr[0]);
             Assert.IsExactInstanceOfType<LowPriorityMw>(arr[1]);
         }
+
+        #endregion
+
+        #region Clear
 
         /// <summary>
         /// Verifies that clearing an empty chain leaves the chain empty and does not throw.
@@ -336,7 +342,7 @@ namespace VNLib.Plugins.Essentials.Tests
 
             // New view is empty
             Assert.IsNull(chain.GetCurrentHead());
-            Assert.HasCount(0, EnumerateMwChain(chain));
+            Assert.IsEmpty(EnumerateMwChain(chain));
         }
 
         /// <summary>
@@ -357,8 +363,12 @@ namespace VNLib.Plugins.Essentials.Tests
             chain.Clear();
 
             Assert.IsNull(chain.GetCurrentHead());
-            Assert.HasCount(0, EnumerateMwChain(chain));
+            Assert.IsEmpty(EnumerateMwChain(chain));
         }
+
+        #endregion
+
+        #region Remove
 
         /// <summary>
         /// Verifies that removing items from the chain does not mutate a previously
@@ -394,16 +404,107 @@ namespace VNLib.Plugins.Essentials.Tests
         }
 
         /// <summary>
+        /// Verifies that removing a middleware instance that was never added does not throw
+        /// and leaves the chain unchanged.
+        /// </summary>
+        [TestMethod]
+        public void Remove_NonexistentMiddleware_ChainUnchanged()
+        {
+            SemiConsistentMiddlewareChain chain = new();
+
+            chain.Add(new DefaultPriorityMw());
+            chain.Add(new DefaultPriorityMw());
+
+            IHttpMiddleware[] before = [.. EnumerateMwChain(chain)];
+            Assert.HasCount(2, before);
+
+            chain.Remove(new DefaultPriorityMw());
+
+            IHttpMiddleware[] after = [.. EnumerateMwChain(chain)];
+            Assert.HasCount(2, after);
+
+            Assert.AreSequenceEqual(before, after);
+        }
+
+        /// <summary>
+        /// Verifies that removing the head middleware updates the head and the previous 
+        /// snapshot remains intact.
+        /// </summary>
+        [TestMethod]
+        public void Remove_HeadUpdatesHeadAndSnapshotStays()
+        {
+            SemiConsistentMiddlewareChain chain = new();
+
+            chain.Add(new DefaultPriorityMw());
+            chain.Add(new DefaultPriorityMw());
+            chain.Add(new DefaultPriorityMw());
+
+            Assert.HasCount(3, EnumerateMwChain(chain));
+
+            // Get list snapshot before removing the head
+            LinkedListNode<IHttpMiddleware> head = chain.GetCurrentHead();
+            IHttpMiddleware[] before = [..EnumerateMwChain(chain)];
+
+            // remove head
+            chain.Remove(before[0]);
+
+            // New list is missing old head
+            IHttpMiddleware[] after = [..EnumerateMwChain(chain)];
+            Assert.HasCount(2, after);
+            Assert.DoesNotContain(head.Value, after);
+
+            // Re-enumerate the cached chain and assert equal
+            IHttpMiddleware[] reEnum = [..EnumerateMwChain(head)];
+            Assert.AreSequenceEqual(before, reEnum);
+        }
+
+        /// <summary>
+        /// Verifies that removing a middle item removes it from the new view while
+        /// a previously captured snapshot remains intact.
+        /// </summary>
+        [TestMethod]
+        public void Remove_MiddleRemovesCorrectItemAndSnapshotStays()
+        {
+            SemiConsistentMiddlewareChain chain = new();
+
+            chain.Add(new DefaultPriorityMw());
+            chain.Add(new DefaultPriorityMw());
+            chain.Add(new DefaultPriorityMw());
+
+            Assert.HasCount(3, EnumerateMwChain(chain));
+
+            // Get list snapshot before removing the middle node
+            LinkedListNode<IHttpMiddleware> head = chain.GetCurrentHead();
+            IHttpMiddleware[] before = [..EnumerateMwChain(chain)];
+
+            // remove middle node
+            chain.Remove(before[1]);
+
+            // New list is missing middle node
+            IHttpMiddleware[] after = [..EnumerateMwChain(chain)];
+            Assert.HasCount(2, after);
+            Assert.DoesNotContain(before[1], after);
+
+            // Re-enumerate the cached chain and assert equal
+            IHttpMiddleware[] reEnum = [..EnumerateMwChain(head)];
+            Assert.AreSequenceEqual(before, reEnum);
+        }
+
+        #endregion
+
+        /// <summary>
         /// Gets an enumerator for a <see cref="SemiConsistentMiddlewareChain"/>
         /// for easy linq or array based work
         /// </summary>
-        private static IEnumerable<IHttpMiddleware> EnumerateMwChain(SemiConsistentMiddlewareChain mwc)
-        {
-            LinkedListNode<IHttpMiddleware>? mw = mwc.GetCurrentHead();
-            while(mw != null)
+        private static IEnumerable<IHttpMiddleware> EnumerateMwChain(SemiConsistentMiddlewareChain mwc) 
+            => EnumerateMwChain(mwc.GetCurrentHead());
+
+        private static IEnumerable<IHttpMiddleware> EnumerateMwChain(LinkedListNode<IHttpMiddleware>? node)
+        {         
+            while (node != null)
             {
-                yield return mw.ValueRef;
-                mw = mw.Next;
+                yield return node.ValueRef;
+                node = node.Next;
             }
         }
 
