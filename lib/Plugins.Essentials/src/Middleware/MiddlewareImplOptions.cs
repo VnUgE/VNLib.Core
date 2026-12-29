@@ -42,6 +42,9 @@ namespace VNLib.Plugins.Essentials.Middleware
         /// Prioritizes a middleware instance in the chain because
         /// it is required for security purposes
         /// </summary>
+        /// <remarks>
+        /// This option is obsolete. Prefer setting MiddlewareImplAttribute.Priority instead.
+        /// </remarks>
         [Obsolete("Prefer assigning higher priority to middleware")]
         SecurityCritical = 0x01
     }

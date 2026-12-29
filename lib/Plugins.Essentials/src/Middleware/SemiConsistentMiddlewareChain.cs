@@ -3,7 +3,7 @@
 * 
 * Library: VNLib
 * Package: VNLib.Plugins.Essentials
-* File: SemiConistentMiddlewareChain.cs 
+* File: SemiConsistentMiddlewareChain.cs 
 *
 * SemiConistentMiddlewareChain.cs is part of VNLib.Plugins.Essentials which 
 * is part of the larger VNLib collection of libraries and utilities.
@@ -42,7 +42,7 @@ namespace VNLib.Plugins.Essentials.Middleware
         private readonly object _lock = new ();
         private LinkedList<IHttpMiddleware> _middlewares = new();
 
-        private static int GetMwPriority(IHttpMiddleware mw)
+        private static int GetMiddlewarePriority(IHttpMiddleware mw)
             => mw.GetType().GetCustomAttribute<MiddlewareImplAttribute>() is { Priority: int priority }
             ? priority : DefaultPriority;    
 
@@ -56,7 +56,7 @@ namespace VNLib.Plugins.Essentials.Middleware
                 // Add new middleware and re-order the existing list into a new enumeration
                 IEnumerable<IHttpMiddleware> ordered = _middlewares
                     .Append(middleware)
-                    .OrderByDescending(GetMwPriority);
+                    .OrderByDescending(GetMiddlewarePriority);
 
                 // create new list from enum, then swap it in
                 LinkedList<IHttpMiddleware> orderedTable = new(ordered);

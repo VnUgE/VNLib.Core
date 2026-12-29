@@ -54,7 +54,7 @@ namespace VNLib.Plugins.Essentials.Middleware
         /// before mutating the reference.
         /// </para>
         /// </summary>
-        /// <param name="entity">The entity that has been processes and is ready to close</param>
+        /// <param name="entity">The entity that has been processed and is ready to close</param>
         /// <param name="currentArgs">The current file processor arguments</param>
         /// <remarks>
         /// Exceptions raised will interrupt middleware processing and immediately stop.
