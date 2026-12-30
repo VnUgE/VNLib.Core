@@ -37,8 +37,6 @@ namespace VNLib.Utils.Codecs
     /// </summary>
     public static class PercentEncoding
     {
-        #region PercentEncoding
-
         private const int MAX_STACKALLOC = 512;
 
         /*
@@ -239,7 +237,5 @@ namespace VNLib.Utils.Codecs
 
             return outPos;
         }
-
-        #endregion
     }
 }

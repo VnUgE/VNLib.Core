@@ -41,16 +41,12 @@ namespace VNLib.Utils.Codecs
     /// </summary>
     public static class Base64Url
     {
-        #region Base64Url
-
         private const int MAX_STACKALLOC = 512;
 
         /*
          * Unsafe in-place character substitution cores. Called from the public in-place
          * overloads and the internal encode/decode pipeline.
          */
-
-        static SearchValues<byte> vals = SearchValues.Create([0x2b, 0x2f]);
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         private static unsafe void MakeUrlSafeCore(Span<byte> base64Utf8)
@@ -418,7 +414,5 @@ namespace VNLib.Utils.Codecs
                 return Decode(buffer[..count], output);
             }
         }
-
-        #endregion
     }
 }

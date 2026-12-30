@@ -296,7 +296,7 @@ namespace VNLib.Hashing.IdentityUtility
             //Urlencode without base64 padding characters
             ERRNO written = Base64Url.Encode(value, binBuffer.Span, includePadding: false);
 
-            //Slice off the begining of the buffer for the base64 encoding
+            //Slice off the beginning of the buffer for the base64 encoding
             if(!written)
             {
                 throw new InternalBufferTooSmallException("Failed to encode the specified value to base64");

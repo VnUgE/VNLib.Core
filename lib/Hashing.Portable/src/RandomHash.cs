@@ -181,7 +181,7 @@ namespace VNLib.Hashing
                 //Generate non zero bytes
                 GetRandomBytes(buffer.Span);
 
-                //Convert to hex
+                //Convert to base32
                 return Base32.Encode(buffer.Span, includePadding: true);
             }
             else

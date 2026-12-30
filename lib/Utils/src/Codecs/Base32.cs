@@ -37,15 +37,13 @@ namespace VNLib.Utils.Codecs
     /// </summary>
     public static class Base32
     {
-        #region Base32
-
         private const string RFC_4648_BASE32_ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
 
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         private static byte GetCharCode(char c)
         {
-            //cast to byte to get its base 10 value
+            // Map Base32 alphabet character to its 0-31 value
             return c switch
             {
                 //Upper case
@@ -455,7 +453,5 @@ namespace VNLib.Utils.Codecs
 
             return Encode(binBuffer, output);
         }
-
-        #endregion
     }
 }
