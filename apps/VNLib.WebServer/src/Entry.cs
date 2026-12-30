@@ -24,25 +24,27 @@
 
 using System;
 using System.IO;
+using System.Runtime.Loader;
 using System.Text;
 using System.Text.Json;
 using System.Threading;
-using System.Net.Sockets;
-using System.Runtime.ExceptionServices;
 
-using VNLib.Utils.IO;
-using VNLib.Utils.Memory;
-using VNLib.Utils.Logging;
 using VNLib.Hashing;
 using VNLib.Hashing.Native.MonoCypher;
-
+using VNLib.Utils.IO;
+using VNLib.Utils.Logging;
+using VNLib.Utils.Memory;
 using VNLib.WebServer.Config;
-using VNLib.WebServer.Bootstrap;
+using VNLib.WebServer.Hosting;
+using VNLib.WebServer.Hosting.Middleware;
+using VNLib.WebServer.Hosting.Middleware.Config;
+using VNLib.WebServer.Hosting.Middleware.Logging;
+using VNLib.WebServer.Hosting.Middleware.Plugins;
+using VNLib.WebServer.Hosting.Middleware.Terminal;
 using VNLib.WebServer.RuntimeLoading;
 
 namespace VNLib.WebServer
 {
-
     static class Entry
     {
         const string STARTUP_MESSAGE =
@@ -76,7 +78,7 @@ Starting...
             logBuilder.BuildForConsole(procArgs);
 
             //try to load the json configuration file
-            IServerConfig? config = LoadConfig(procArgs);
+            IHostConfig? config = LoadConfig(procArgs);
             if (config is null)
             {
                 logBuilder.AppLogConfig
@@ -98,9 +100,6 @@ Starting...
                 DumpConfig(config.GetDocumentRoot(), logger);
             }
 
-            //Setup the app-domain listener
-            InitAppDomainListener(procArgs, logger.AppLog);
-
 #if !DEBUG
             if (procArgs.LogHttp)
             {
@@ -110,52 +109,59 @@ Starting...
 
             if (procArgs.ZeroAllocations && !MemoryUtil.Shared.CreationFlags.HasFlag(HeapCreation.GlobalZero))
             {
-                logger.AppLog.Debug("Zero allocation flag was set, but the shared heap was not created with the GlobalZero flag, consider enabling zero allocations globally");
+                logger.SysLog.Debug("Zero allocation flag was set, but the shared heap was not created with the GlobalZero flag, consider enabling zero allocations globally");
             }
 
-            using ManualResetEvent shutdownEvent = new(false);
-            using WebserverBase server = GetWebserver(logger, config, procArgs);
-
-            logger.AppLog.Information("Configuring service stack, populating service domain...");
-            if (!ConfigureServer(server, logger.AppLog))
+            Config.Model.DynamicHostServiceConfig? srvConf = config.GetConfigProperty<Config.Model.DynamicHostServiceConfig>();
+            if (srvConf is null)
             {
+                logger.SysLog.Fatal("No host services were configured, nothing to do");
                 return EXIT_ERROR;
             }
 
-            logger.AppLog.Verbose("Service configuration stage complete. Starting services...");
-            if (!StartServer(server, logger.AppLog))
+            // Default to true to avoid deadlock if host service fails to attach
+            using ManualResetEvent shutdownEvent = new(initialState: true);
+
+            // Main service runner/loader
+            using DynamicHostServiceManager dsm = new()
             {
-                return EXIT_ERROR;
-            }
+                Services = srvConf.ToServices(AssemblyLoadContext.Default), // Capture current default ALC as service ALC
 
-            logger.AppLog.Information("Service stack started successfully, servers are listening.");
+                // Inject internal services 
+                InternalServices = [ 
+                    new HostService(shutdownEvent),     // Host service does host work and event handling
+                    new PluginHostService(), 
+                    new CommandListenerService()
+                ],
 
-            // Register console cancel to cause cleanup
-            Console.CancelKeyPress += (object? sender, ConsoleCancelEventArgs e) =>
-            {
-                logger.AppLog.Debug("Interrupt signal received, shutting down...");
-
-                e.Cancel = true;
-                shutdownEvent.Set();
+                Middleware = [
+                    new DynamicHostServiceDebugMiddleware(logger.SysLog),
+                    new DynamicServiceConfigMiddleware(config),
+                    new DynamicHostServiceLoggerMiddleware(logger.AppLog),
+                    new DynamicServiceConsoleMiddleware(),   // Support shims for console handler, must be set to connect console service
+                    new PluginServiceSupportMiddleware()     // Support shims for plugin service, must be set to connect plugins to services
+                ]
             };
 
-            /*
-             * Optional background thread to listen for commands on stdin which 
-             * can also request a server shutdown. 
-             * 
-             * The loop runs in a background thread and will not block the main thread
-             * The loop can request a server shutdown by setting the shutdown event
-             */
-
-            if (!procArgs.HasArgument("--input-off"))
+            if (!InitializeManager(dsm, logger.SysLog))
             {
-                CommandListener cmdLoop = new(shutdownEvent, server, logger.AppLog);
-                StartConsoleListener(cmdLoop, logger.AppLog);
+                return EXIT_ERROR;
+            }
+           
+            if (!LoadServices(dsm, logger.SysLog))
+            {
+                return EXIT_ERROR;
             }
 
-            logger.AppLog.Information("Main thread waiting for exit signal, press ctrl + c to exit");
+            if (!ActivateServices(dsm, logger.SysLog))
+            {
+                return EXIT_ERROR;
+            }
+
+            logger.SysLog.Information("Main thread waiting for exit signal, press ctrl + c to exit");
 
 #if DEBUG
+
             /*
              * In debug mode, the caller can specify the --dev-test flag to prevent the main thread from blocking
              * and allow the process to exit immediately after starting the server. 
@@ -166,11 +172,11 @@ Starting...
              */
             if (procArgs.HasArgument("--dev-test"))
             {
-                logger.AppLog.Information("Dev-test mode enabled, exiting immediately");
+                logger.SysLog.Information("Dev-test mode enabled, exiting immediately");
                 shutdownEvent.WaitOne(200);
             }
             else
-            {
+            {              
                 shutdownEvent.WaitOne();
             }
 #else
@@ -178,68 +184,77 @@ Starting...
             shutdownEvent.WaitOne();
 #endif
 
-            logger.AppLog.Information("Stopping service stack");
-
-            return StopServer(server, logger.AppLog) 
+            return DeactivateServices(dsm, logger.SysLog) 
                 ? EXIT_SUCCESS
                 : EXIT_ERROR;
         }
 
-        private static bool ConfigureServer(WebserverBase server, ILogProvider logger)
+        private static bool InitializeManager(DynamicHostServiceManager srv, ILogProvider logger)
         {
             try
             {
-                server.Configure();
+                srv.Initialize();                
+                return true;
+            }           
+            catch (Exception ex) when (ex.InnerException is ServerConfigurationException sce)
+            {
+                logger.Fatal("Failed to configure host environment. Reason: {sce}", sce.Message);
+            }
+            catch (Exception ex)
+            {
+                logger.Fatal(ex, "Failed to configure host environment");
+            }
+
+            return false;
+        }
+
+        private static bool LoadServices(DynamicHostServiceManager srv, ILogProvider logger)
+        {
+            try
+            {               
+                srv.LoadServices();
                 return true;
             }
             catch (ServerConfigurationException sce) when (sce.InnerException is not null)
             {
-                logger.Fatal("Failed to configure server. Reason: {sce}", sce.InnerException.Message);
+                logger.Fatal("Failed to load host services. Reason: {sce}", sce.InnerException.Message);
             }
             catch (ServerConfigurationException sce)
             {
-                logger.Fatal("Failed to configure server. Reason: {sce}", sce.Message);
+                logger.Fatal("Failed to load host services. Reason: {sce}", sce.Message);
             }
             catch (Exception ex) when (ex.InnerException is ServerConfigurationException sce)
             {
-                logger.Fatal("Failed to configure server. Reason: {sce}", sce.Message);
+                logger.Fatal("Failed to load host services. Reason: {sce}", sce.Message);
             }
             catch (Exception ex)
             {
-                logger.Fatal(ex, "Failed to configure server");
+                logger.Fatal(ex, "Failed to load host services.");
             }
 
             return false;
         }
 
-        private static bool StartServer(WebserverBase server, ILogProvider logger)
+        private static bool ActivateServices(DynamicHostServiceManager srv, ILogProvider logger)
         {
             try
             {
-                server.Start();
+                srv.ActivateServices();
                 return true;
-            }
-            catch (SocketException se) when (se.SocketErrorCode == SocketError.AddressAlreadyInUse)
-            {
-                logger.Fatal("Failed to start servers, address already in use");
-            }
-            catch (SocketException se)
-            {
-                logger.Fatal(se, "Failed to start servers due to a socket exception");
-            }
+            }            
             catch (Exception ex)
             {
-                logger.Fatal(ex, "Failed to start web servers");
+                logger.Fatal(ex, "Failed to activate services.");
             }
 
             return false;
         }
 
-        private static bool StopServer(WebserverBase server, ILogProvider logger)
+        private static bool DeactivateServices(DynamicHostServiceManager srv, ILogProvider logger)
         {
             try
             {
-                server.Stop();
+                srv.DeactivateServices();
 
                 //Wait for all plugins to unload and cleanup (temporary)
                 Thread.Sleep(500);
@@ -248,31 +263,11 @@ Starting...
             }
             catch (Exception ex)
             {
-                logger.Fatal(ex, "Exception occurred while stopping the service stack");
+                logger.Fatal(ex, "Exception occurred while deactivating services");
             }
 
             return false;
-        }
-
-        private static void StartConsoleListener(CommandListener listener, ILogProvider logger)
-        {
-            Thread consoleListener = new(OnConsoleThreadStart) { IsBackground = true };
-
-            consoleListener.Start();
-
-            void OnConsoleThreadStart()
-            {
-                try
-                {
-                    listener.ListenForCommands(Console.In, Console.Out, name: "stdin");
-                }
-                catch (Exception ex)
-                {
-                    Console.Error.WriteLine($"Background console listener thread has terminated unexpectedly: {ex.Message}");
-                    logger.Fatal(ex, "Background console listener thread has terminated unexpectedly.");
-                }
-            }
-        }
+        }      
 
         private static void PrintHelpMenu()
         {
@@ -332,7 +327,7 @@ Starting...
         /// </summary>
         /// <param name="args">The command-line-arguments</param>
         /// <returns>A new <see cref="JsonDocument"/> that contains the application configuration</returns>
-        private static IServerConfig? LoadConfig(ProcessArguments args)
+        private static IHostConfig? LoadConfig(ProcessArguments args)
         {
             //Get the config path or default config
             string configPath = args.GetArgument("--config") ?? Path.Combine(EXE_DIR.FullName, DEFAULT_CONFIG_PATH);
@@ -341,13 +336,7 @@ Starting...
             return configPath == "--" 
                 ? JsonServerConfig.FromStdin() 
                 : JsonServerConfig.FromFile(configPath);
-        }
-
-        private static WebserverBase GetWebserver(ServerLogger logger, IServerConfig config, ProcessArguments procArgs)
-        {
-            logger.AppLog.Information("Configuring production webserver");
-            return new ReleaseWebserver(logger, config, procArgs);
-        }
+        }       
 
         private static void DumpConfig(JsonElement doc, ServerLogger logger)
         {
@@ -363,41 +352,6 @@ Starting...
         }
 
         #endregion
-
-        private static void InitAppDomainListener(ProcessArguments args, ILogProvider log)
-        {
-            AppDomain currentDomain = AppDomain.CurrentDomain;
-            currentDomain.UnhandledException += delegate (object sender, UnhandledExceptionEventArgs e)
-            {
-                log.Fatal("UNHANDLED APPDOMAIN EXCEPTION \n {e}", e);
-            };
-
-            //If double verbose is specified, log app-domain messages
-            if (args.DoubleVerbose)
-            {
-                log.Verbose("Double verbose mode enabled, registering app-domain listeners");
-
-                currentDomain.FirstChanceException += delegate (object? sender, FirstChanceExceptionEventArgs e)
-                {
-                    log.Verbose(e.Exception, "Exception occurred in app-domain ");
-                };
-
-                currentDomain.AssemblyLoad += delegate (object? sender, AssemblyLoadEventArgs args)
-                {
-                    log.Verbose(
-                        "Assembly loaded {asm} to appdomain {domain} from\n{location}",
-                        args.LoadedAssembly.FullName,
-                        currentDomain.FriendlyName,
-                        args.LoadedAssembly.Location
-                    );
-                };
-
-                currentDomain.DomainUnload += delegate (object? sender, EventArgs e)
-                {
-                    log.Verbose("Domain {domain} unloaded", currentDomain.FriendlyName);
-                };
-            }
-        }
 
     }
 }
