@@ -28,7 +28,7 @@ using System.IO;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
 using VNLib.WebServer.Config;
-using VNLib.WebServer.Config.Model;
+using VNLib.WebServer.Application.Config.Model;
 
 namespace VNLib.WebServerTests.Config
 {
@@ -294,7 +294,7 @@ namespace VNLib.WebServerTests.Config
         #region Attribute-Based Config Property Tests
 
         /// <summary>
-        /// Verifies that the attribute-based <see cref="ServerConfigExtensions.GetConfigProperty{T}(IServerConfig)"/>
+        /// Verifies that the attribute-based <see cref="ServerConfigExtensions.GetConfigProperty{T}(IHostConfig)"/>
         /// extension correctly resolves a type attributed with <see cref="ConfigurationKeyAttribute"/> and returns
         /// the deserialized configuration object.
         /// </summary>

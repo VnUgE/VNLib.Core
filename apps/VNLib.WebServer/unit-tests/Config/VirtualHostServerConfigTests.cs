@@ -27,7 +27,7 @@ using System.Collections.Generic;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
 using VNLib.WebServer.Config;
-using VNLib.WebServer.Config.Model;
+using VNLib.WebServer.Application.Config.Model;
 
 namespace VNLib.WebServerTests.Config
 {

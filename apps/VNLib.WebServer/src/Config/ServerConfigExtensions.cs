@@ -37,7 +37,7 @@ namespace VNLib.WebServer.Config
         /// <param name="config">The server configuration to read the property from</param>
         /// <returns>The deserialized config value or null if not present in the document</returns>
         /// <exception cref="ArgumentException">Thrown when the type T is not attributed with <see cref="ConfigurationKeyAttribute"/>.</exception>
-        public static T? GetConfigProperty<T>(this IServerConfig config)
+        public static T? GetConfigProperty<T>(this IHostConfig config)
         {
             Type t = typeof(T);
             ConfigurationKeyAttribute? configKey = t.GetCustomAttribute<ConfigurationKeyAttribute>(inherit: false)

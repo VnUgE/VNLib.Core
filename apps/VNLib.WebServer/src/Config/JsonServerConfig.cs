@@ -33,7 +33,7 @@ using VNLib.Utils.IO;
 
 namespace VNLib.WebServer.Config
 {
-    internal sealed class JsonServerConfig(JsonDocument doc) : IServerConfig
+    internal sealed class JsonServerConfig(JsonDocument doc) : IHostConfig
     {
         private static readonly JsonSerializerOptions _ops = new()
         {
@@ -58,6 +58,7 @@ namespace VNLib.WebServer.Config
             ".yaml",
             ".yml"
         ];
+
         private static ConfigFileType GetConfigFileType(string filename)
         {
             string ext = Path.GetExtension(filename).ToLowerInvariant();

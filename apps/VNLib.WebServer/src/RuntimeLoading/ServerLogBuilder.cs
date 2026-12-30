@@ -1,5 +1,5 @@
-﻿/*
-* Copyright (c) 2024 Vaughn Nugent
+/*
+* Copyright (c) 2026 Vaughn Nugent
 * 
 * Library: VNLib
 * Package: VNLib.WebServer
@@ -43,15 +43,15 @@ namespace VNLib.WebServer.RuntimeLoading
 
         public ServerLogBuilder BuildForConsole(ProcessArguments args)
         {
-            InitConsoleLog(args, AppLogConfig, "Application");
-            InitConsoleLog(args, SysLogConfig, "System");
+            InitConsoleLog(args, AppLogConfig, "Service");
+            InitConsoleLog(args, SysLogConfig, "Host");
             return this;
         }
 
-        public ServerLogBuilder BuildFromConfig(IServerConfig config)
+        public ServerLogBuilder BuildFromConfig(IHostConfig config)
         {
-            InitSingleLog(config, "logs::app_log", "Application", AppLogConfig);
-            InitSingleLog(config, "logs::sys_log", "System", SysLogConfig);
+            InitSingleLog(config, "logs::app_log", "Service", AppLogConfig);
+            InitSingleLog(config, "logs::sys_log", "Host", SysLogConfig);
             return this;
         }
 
@@ -89,7 +89,7 @@ namespace VNLib.WebServer.RuntimeLoading
             }
         }
 
-        private static void InitSingleLog(IServerConfig config, string elPath, string logName, LoggerConfiguration logConfig)
+        private static void InitSingleLog(IHostConfig config, string elPath, string logName, LoggerConfiguration logConfig)
         {
             LogConfig? conf = config.GetConfigProperty<LogConfig>(elPath);
             if(conf is null || !conf.Enabled)

@@ -1,5 +1,5 @@
-﻿/*
-* Copyright (c) 2024 Vaughn Nugent
+/*
+* Copyright (c) 2026 Vaughn Nugent
 * 
 * Library: VNLib
 * Package: VNLib.WebServer
@@ -33,7 +33,6 @@ namespace VNLib.WebServer.RuntimeLoading
         public bool Verbose => HasArgument("-v") || HasArgument("--verbose");
         public bool Debug => HasArgument("-d") || HasArgument("--debug");
         public bool Silent => HasArgument("-s") || HasArgument("--silent");
-        public bool DoubleVerbose => Verbose && HasArgument("-vv");
         public bool LogHttp => HasArgument("--log-http");
         public bool ZeroAllocations => HasArgument("--zero-alloc");
     }
