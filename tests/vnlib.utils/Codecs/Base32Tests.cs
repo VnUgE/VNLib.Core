@@ -24,6 +24,7 @@
 
 using System;
 using System.Linq;
+using System.Security.Cryptography;
 using System.Text;
 
 using Microsoft.VisualStudio.TestTools.UnitTesting;
@@ -95,6 +96,124 @@ namespace VNLib.Utils.Codecs.Tests
 
                 // Decoded binary should match
                 Assert.AreSequenceEqual(plain, decoded);               
+            }
+        }
+
+        [TestMethod()]
+        public void Encode_EmptyInput_ReturnsEmptyString()
+        {            
+            Assert.AreEqual(
+                string.Empty, 
+                Base32.Encode([], includePadding: true)
+            );
+         
+            Assert.AreEqual(
+                string.Empty, 
+                Base32.Encode([], includePadding: false)
+            );
+        }
+
+        [TestMethod()]
+        public void Decode_EmptyInput_ReturnsNull()
+        {
+            {
+                byte[]? decoded = Base32.Decode(string.Empty);
+                Assert.IsNull(decoded);
+            }
+            {
+                byte[]? decoded = Base32.Decode([]);
+                Assert.IsNull(decoded);
+            }
+        }
+
+        [TestMethod()]
+        public void Decode_NullInput_ReturnsNull()
+        {
+            byte[]? decoded = Base32.Decode(null);
+            Assert.IsNull(decoded);
+        }
+
+        [TestMethod()]
+        public void Decode_LowerCaseInput_DecodesCorrectly()
+        {
+            string encodedLower = Rfc4648VectorEncoded[6].ToLowerInvariant();
+            byte[] expected = Encoding.UTF8.GetBytes(Rfc4648VectorPlaintext[6]);
+
+            Assert.AreSequenceEqual(expected, Base32.Decode(encodedLower));
+        }
+
+        [TestMethod()]
+        public void Decode_InvalidCharacters_ThrowsFormatException()
+        {          
+            Assert.ThrowsExactly<FormatException>(
+                () => Base32.Decode("!!!")
+            );
+        }
+
+        [TestMethod()]
+        public void Decode_InvalidPadding_ThrowsFormatException()
+        {            
+            Assert.ThrowsExactly<FormatException>(
+                () => Base32.Decode("MZXW6YTB!")
+            );
+        }
+
+        [TestMethod()]
+        public void Encode_GetMaxBufferSize_MatchesActualLength()
+        {
+            for (int size = 0; size <= 65; size++)
+            {
+                byte[] data = new byte[size];
+
+                int max = Base32.GetMaxBufferSize(size);
+                int actual = Base32.Encode(data, includePadding: true).Length;       
+
+                Assert.IsLessThanOrEqualTo(max, actual, $"Size {size}: actual {actual} > max {max}");
+            }
+        }
+
+        [TestMethod()]
+        public void RoundTrip_RandomData()
+        {
+            for (int i = 0; i < 100; i++)
+            {
+                int length = RandomNumberGenerator.GetInt32(1, 257);
+                
+                byte[] original = new byte[length];
+                RandomNumberGenerator.Fill(original);
+
+                string encoded = Base32.Encode(original, includePadding: true);
+               
+                Assert.AreSequenceEqual(original, Base32.Decode(encoded));
+            }
+        }
+
+        [TestMethod()]
+        public void Encode_Decode_WithPaddingDisabled_RoundTrip()
+        {
+            byte[] original = Encoding.UTF8.GetBytes("Hello World!");
+            
+            string encoded = Base32.Encode(original, includePadding: false);
+            byte[]? decoded = Base32.Decode(encoded);
+            
+            Assert.IsNotNull(decoded);
+            Assert.AreSequenceEqual(original, decoded);
+        }       
+
+        [TestMethod()]
+        public void GetDecodedSize_IsGreaterOrEqualToDecodedLen()
+        {            
+            for (int i = 0; i < Rfc4648VectorEncoded.Length; i++)
+            {
+                string encoded = Rfc4648VectorEncoded[i];
+              
+                byte[]? decoded = Base32.Decode(encoded);                
+              
+                // decoded size should be at least as big
+                Assert.IsGreaterThanOrEqualTo(
+                    decoded?.Length ?? 0, 
+                    Base32.GetDecodedSize(encoded.Length)
+                );
             }
         }
     }
