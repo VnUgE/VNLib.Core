@@ -1,0 +1,40 @@
+meta {
+  name: post-echo
+  type: http
+  seq: 2
+}
+
+post {
+  url: {{baseUrl}}/test/echo
+}
+
+headers {
+  content-type: application/json
+  x-echo-check: header-value-123
+}
+
+body {
+  {
+    "message": "ping"
+  }
+}
+
+tests {
+  test("status is 200", function() {
+    expect(res.status).to.equal(200);
+  });
+
+  test("reflects the posted message", function() {
+    expect(res.body.success).to.equal(true);
+    expect(res.body.message).to.equal("ping");
+  });
+
+  test("reflects the check header and json content type", function() {
+    expect(res.body.echoedHeader).to.equal("header-value-123");
+    expect(res.body.jsonContent).to.equal(true);
+  });
+
+  test("responds with json", function() {
+    expect(res.headers['content-type']).to.include('application/json');
+  });
+}

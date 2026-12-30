@@ -1,4 +1,4 @@
-﻿/*
+/*
 * Copyright (c) 2024 Vaughn Nugent
 * 
 * Library: VNLib
@@ -44,13 +44,13 @@ namespace VNLib.WebServer.Config
         /// An array of the special headers to quickly compare against
         /// </summary>
         public static string[] SpecialHeader =
-        {
+        [
             ContentSecPolicy,
             XssProtection,
             XContentOption,
             Hsts,
             Server
-        };
+        ];
 
         /// <summary>
         /// Appends the special header by the given name, if it is present 

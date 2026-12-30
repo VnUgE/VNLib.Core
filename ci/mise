@@ -2,15 +2,28 @@
 set -eu
 
 __mise_bootstrap() {
-    local project_dir=$( cd -- "$( dirname -- "${BASH_SOURCE[0]}" )" &> /dev/null && cd .. && pwd )
-    local localized_dir="$project_dir/.mise"
-    export MISE_DATA_DIR="$localized_dir"
-    export MISE_CONFIG_DIR="$localized_dir"
-    export MISE_CACHE_DIR="$localized_dir/cache"
-    export MISE_STATE_DIR="$localized_dir/state"
-    export MISE_INSTALL_PATH="$localized_dir/mise-2026.6.12"
-    export MISE_TRUSTED_CONFIG_PATHS="$project_dir${MISE_TRUSTED_CONFIG_PATHS:+:$MISE_TRUSTED_CONFIG_PATHS}"
-    export MISE_IGNORED_CONFIG_PATHS="$HOME/.config/mise${MISE_IGNORED_CONFIG_PATHS:+:$MISE_IGNORED_CONFIG_PATHS}"
+    local mise_data_dir="${MISE_DATA_DIR:-${XDG_DATA_HOME:-$HOME/.local/share}/mise}"
+    # mise itself expands a leading ~ in these (env::var_path -> file::replace_path); parameter
+    # expansion does not, so without this a tilde value ends up as a relative directory. CI YAML
+    # supplies exactly this shape (MISE_DATA_DIR: ~/.local/share/mise).
+    case $mise_data_dir in
+      "~") mise_data_dir=$HOME ;;
+      "~/"*) mise_data_dir=$HOME/${mise_data_dir#\~/} ;;
+    esac
+    local cache_home="${XDG_CACHE_HOME:-$HOME/.cache}/mise"
+    local mise_version="${MISE_VERSION:-2026.12.7}"
+    mise_version="${mise_version#v}"
+    # Only a defaulted path may fall back: an explicit MISE_INSTALL_PATH wins even while its file
+    # does not exist yet.
+    if [ -z "${MISE_INSTALL_PATH:-}" ]; then
+      export MISE_INSTALL_PATH="$mise_data_dir/bootstrap/mise-$mise_version"
+      # Wrappers generated before the data-dir default put the binary in the cache dir; run that
+      # one instead of re-downloading it. -x so a non-executable leftover reinstalls rather than
+      # dying at exec.
+      if [ ! -f "$MISE_INSTALL_PATH" ] && [ -x "$cache_home/mise-$mise_version" ]; then
+        MISE_INSTALL_PATH="$cache_home/mise-$mise_version"
+      fi
+    fi
     install() {
         local initial_working_dir="$PWD"
         #!/bin/sh
@@ -43,6 +56,16 @@ __mise_bootstrap() {
 
         error() {
           echo "$@" >&2
+          exit 1
+        }
+
+        unsupported_arch() {
+          arch="$1"
+          warn "unsupported architecture: $arch"
+          warn ""
+          warn "mise does not provide prebuilt binaries for this platform."
+          warn "If Rust/Cargo is available, install from source with:"
+          warn "  cargo install --locked mise"
           exit 1
         }
         #endregion
@@ -82,7 +105,7 @@ __mise_bootstrap() {
           elif [ "$arch" = armv7l ]; then
             echo "armv7$musl"
           else
-            error "unsupported architecture: $arch"
+            unsupported_arch "$arch"
           fi
         }
 
@@ -128,34 +151,106 @@ __mise_bootstrap() {
           fi
         }
 
+        github_release_url() {
+          echo "https://github.com/jdx/mise/releases/download/v$1"
+        }
+
+        mirror_release_url() {
+          echo "https://mise.jdx.dev/v$1"
+        }
+
+        # Runs "$@" to fetch URL $1, retrying with backoff when $1 is on GitHub.
+        # GitHub's release CDN sometimes answers a download with the nonstandard status
+        # 618 ("jwt:expired"). curl -f and wget fail on it, and a new request gets a
+        # fresh redirect that normally succeeds. Other hosts get one attempt, so a
+        # release missing from mise.jdx.dev falls back to GitHub without delay.
+        retry_fetch() {
+          retry_url="$1"
+          shift
+          case "$retry_url" in
+          https://github.com/*) retry_attempts=4 ;;
+          *) retry_attempts=1 ;;
+          esac
+          retry_attempt=1
+          retry_delay=1
+          until "$@"; do
+            if [ "$retry_attempt" -ge "$retry_attempts" ]; then
+              return 1
+            fi
+            info "mise: could not download $retry_url, retrying in ${retry_delay}s"
+            sleep "$retry_delay"
+            retry_attempt=$((retry_attempt + 1))
+            retry_delay=$((retry_delay * 2))
+          done
+        }
+
+        # Prints the remote file at $1 to stdout. Prints nothing and returns non-zero
+        # on failure, so a retry's output never follows a failed attempt's partial one.
+        fetch_text_once() {
+          if command -v curl >/dev/null 2>&1; then
+            debug ">" curl --compressed -fsSL "$1"
+            text="$(curl --compressed -fsSL "$1")" || return 1
+          elif command -v wget >/dev/null 2>&1; then
+            debug ">" wget -qO - "$1"
+            text="$(wget -qO - "$1")" || return 1
+          else
+            error "mise standalone install specific version requires curl or wget but neither is installed. Aborting."
+          fi
+          printf '%s\n' "$text"
+        }
+
+        # Prints the remote file at $1 to stdout. Returns non-zero on any failure.
+        fetch_text() {
+          retry_fetch "$1" fetch_text_once "$1"
+        }
+
+        # Reads SHASUMS256.txt lines on stdin and prints the first well-formed SHA-256
+        # line for exactly file $1 (listed as "$1" or "./$1"). Prints nothing if
+        # there is none.
+        select_checksum() {
+          awk -v f="$1" '
+            NF == 2 && length($1) == 64 && $1 ~ /^[0-9a-f]+$/ {
+              name = $2
+              sub(/^\*/, "", name)
+              if (name == f || name == "./" f) { print $1 "  ./" f; exit }
+            }
+          '
+        }
+
+        # Prints the line for asset $2 from SHASUMS256.txt in the release directory at
+        # $1. Prints nothing if the file cannot be fetched or has no valid line for it.
+        fetch_checksum() {
+          # TODO: verify with minisign or gpg if available
+          fetch_text "$1/SHASUMS256.txt" | select_checksum "$2" || true
+        }
+
         get_checksum() {
           version=$1
           os=$2
           arch=$3
           ext=$4
-          url="https://github.com/jdx/mise/releases/download/v${version}/SHASUMS256.txt"
-          current_version="v2026.6.12"
+          current_version="v2026.12.7"
           current_version="${current_version#v}"
 
           # For current version use static checksum otherwise
           # use checksum from releases
           if [ "$version" = "$current_version" ]; then
-            checksum_linux_x86_64="cc9b5bc96ba616d88d0ee515196bec6871a33d64cec774924fbfaa2717a921fd  ./mise-v2026.6.12-linux-x64.tar.gz"
-            checksum_linux_x86_64_musl="3ce5ad40a9ce0280e0f80e447cfbcfa0b40281b9d4d0fd5a0a66c47c28c2a5e3  ./mise-v2026.6.12-linux-x64-musl.tar.gz"
-            checksum_linux_arm64="6cef74020f98b06a62d6f925c116235b629b4badb197b20a33217bff96d60f0f  ./mise-v2026.6.12-linux-arm64.tar.gz"
-            checksum_linux_arm64_musl="39905c8a85c3ef0bae3ba665b0ac602bc338da599f8c4a0c7912e7ebc4930201  ./mise-v2026.6.12-linux-arm64-musl.tar.gz"
-            checksum_linux_armv7="24ac747716373ffa5efbdee889632d21569eae275ece929b1c04cfee6e4b7c45  ./mise-v2026.6.12-linux-armv7.tar.gz"
-            checksum_linux_armv7_musl="9b0e0959ff1bb8cca81bcaf3dedd963083a112408c06bde756f5ff3094ef613e  ./mise-v2026.6.12-linux-armv7-musl.tar.gz"
-            checksum_macos_x86_64="7dd80a907340fa319ce51c351b67c6e4d2ba4017bf58ca0dbbec20e38af61607  ./mise-v2026.6.12-macos-x64.tar.gz"
-            checksum_macos_arm64="d12c07f0e270d3cc65c25ba4eb7c789fd7ee5380965b3fa31426be1d0b9deed9  ./mise-v2026.6.12-macos-arm64.tar.gz"
-            checksum_linux_x86_64_zstd="0f301f5391626c7ab34ac4703b94166a064bdb6eac322d9c8bd4832a9f4732a2  ./mise-v2026.6.12-linux-x64.tar.zst"
-            checksum_linux_x86_64_musl_zstd="2f44c8837cb95168c71e7e013cb67d4c3d4d42295cf4fdbcea89cc21c80ef1b3  ./mise-v2026.6.12-linux-x64-musl.tar.zst"
-            checksum_linux_arm64_zstd="5336d7a97011cc94754f1a0f269c094e41aa06c46384a1b1dcfb9d0d3e20dc19  ./mise-v2026.6.12-linux-arm64.tar.zst"
-            checksum_linux_arm64_musl_zstd="d7589fa153f3e8c5eb4f0c2bf42368f87a81576ed6c3e4c8af5602499a420a43  ./mise-v2026.6.12-linux-arm64-musl.tar.zst"
-            checksum_linux_armv7_zstd="f5aabbb48029d448daebd8f3b0e19c9648788f555ba316aaf5ae00d3a0e758c1  ./mise-v2026.6.12-linux-armv7.tar.zst"
-            checksum_linux_armv7_musl_zstd="f5ac5300bee53acc355eb33000f8e9d1c8b120b0081414897637c0d2237d9ee9  ./mise-v2026.6.12-linux-armv7-musl.tar.zst"
-            checksum_macos_x86_64_zstd="72d7e1ce157ff85bf78147c1e3cf461aa3f182573585a99eda15f59691b16497  ./mise-v2026.6.12-macos-x64.tar.zst"
-            checksum_macos_arm64_zstd="2725c91123d23d88fc1d83e4afe6b248bff66a6e5a898316106441459314253e  ./mise-v2026.6.12-macos-arm64.tar.zst"
+            checksum_linux_x86_64="a2d323c21b4e5386fe556aef130f2268620ad0a2fc4c7aff664e4275868a749f  ./mise-v2026.12.7-linux-x64.tar.gz"
+            checksum_linux_x86_64_musl="91b64fe04d0d23b32c52d8045e41872c680f7d5710e1c5f387da4b84c037f907  ./mise-v2026.12.7-linux-x64-musl.tar.gz"
+            checksum_linux_arm64="98442d0a565fbd25a8e1393e9a830c8f118215210713065668109bada9e507a4  ./mise-v2026.12.7-linux-arm64.tar.gz"
+            checksum_linux_arm64_musl="deaef2c7fcef7ff26f54e7f4b0d4108f8878a34ea8f9c960b1c6354532a7cdf8  ./mise-v2026.12.7-linux-arm64-musl.tar.gz"
+            checksum_linux_armv7="f08a3ee8a1276f9daa1e01602d9bdd79f42ab45af1c98ddfda7981eef33ce0bd  ./mise-v2026.12.7-linux-armv7.tar.gz"
+            checksum_linux_armv7_musl="58b4bfe724aa01d94c8251df0fbf19c1edb5150f96af5d0d425b3451f9d92476  ./mise-v2026.12.7-linux-armv7-musl.tar.gz"
+            checksum_macos_x86_64="1adccb65a30d4c785b14ac3038ba1dc1d1ede718e7942a2e396d6829429350f1  ./mise-v2026.12.7-macos-x64.tar.gz"
+            checksum_macos_arm64="7cbd0558282ef21460144b5e0f12a4b2fdcf2bc86b958dd81f7f2a21e6db6a8c  ./mise-v2026.12.7-macos-arm64.tar.gz"
+            checksum_linux_x86_64_zstd="29e45d1ed90daa55e3e6cba718b4890e9df11494b46722e6b472c762969bee0c  ./mise-v2026.12.7-linux-x64.tar.zst"
+            checksum_linux_x86_64_musl_zstd="66344fd60deaa51b8629750dac5e810589508bbdaee8c7bc6f1777da42996165  ./mise-v2026.12.7-linux-x64-musl.tar.zst"
+            checksum_linux_arm64_zstd="8be3b55fe85ce0412ebb3ba083a1e5e2e7e61561248bd4e1f7cbde3d56b59396  ./mise-v2026.12.7-linux-arm64.tar.zst"
+            checksum_linux_arm64_musl_zstd="bff142999d7d799ba5bd86f98bd85afd47969692ab91183e201bb03108c7b091  ./mise-v2026.12.7-linux-arm64-musl.tar.zst"
+            checksum_linux_armv7_zstd="a119ead9ddd505ac6db7832475bd7f8712f343d780a98996f5ea64f36dc99571  ./mise-v2026.12.7-linux-armv7.tar.zst"
+            checksum_linux_armv7_musl_zstd="66a3ea31b9ac7d370f5b9a6e95e2b01d31aa63d9602184aecb64b62297e52250  ./mise-v2026.12.7-linux-armv7-musl.tar.zst"
+            checksum_macos_x86_64_zstd="1f6dbc11b1c19550384cb2474948a29938ce27aeb9fc01e89e900e6a2641aa29  ./mise-v2026.12.7-macos-x64.tar.zst"
+            checksum_macos_arm64_zstd="8e31929201e3ade22c82ea83c8481d18b57a3dbd4d6337855654aee79644dad7  ./mise-v2026.12.7-macos-arm64.tar.zst"
 
             # TODO: refactor this, it's a bit messy
             if [ "$ext" = "tar.zst" ]; then
@@ -216,21 +311,11 @@ __mise_bootstrap() {
               fi
             fi
           else
-            if command -v curl >/dev/null 2>&1; then
-              debug ">" curl -fsSL "$url"
-              checksums="$(curl --compressed -fsSL "$url")"
-            else
-              if command -v wget >/dev/null 2>&1; then
-                debug ">" wget -qO - "$url"
-                checksums="$(wget -qO - "$url")"
-              else
-                error "mise standalone install specific version requires curl or wget but neither is installed. Aborting."
-              fi
-            fi
-            # TODO: verify with minisign or gpg if available
-
-            checksum="$(echo "$checksums" | grep "$os-$arch.$ext")"
-            if ! echo "$checksum" | grep -Eq "^([0-9a-f]{32}|[0-9a-f]{64})"; then
+            # Always verify against GitHub Releases, never the host the archive came
+            # from, so a compromised mise.jdx.dev cannot serve a matching archive and
+            # checksum. There is deliberately no fallback to mise.jdx.dev here.
+            checksum="$(fetch_checksum "$(github_release_url "$version")" "mise-v${version}-${os}-${arch}.${ext}")"
+            if [ -z "$checksum" ]; then
               warn "no checksum for mise $version and $os-$arch"
             else
               echo "$checksum"
@@ -240,35 +325,97 @@ __mise_bootstrap() {
 
         #endregion
 
+        # Downloads URL $1 to file $2. Returns non-zero if the download fails.
+        download_file_once() {
+          if command -v curl >/dev/null 2>&1; then
+            debug ">" curl -#fLo "$2" "$1"
+            curl -#fLo "$2" "$1" >&2 || return 1
+          else
+            if command -v wget >/dev/null 2>&1; then
+              debug ">" wget -qO "$2" "$1"
+              stderr=$(mktemp)
+              if ! wget -O "$2" "$1" >"$stderr" 2>&1; then
+                warn "wget failed: $(cat "$stderr")"
+                rm -f "$stderr"
+                return 1
+              fi
+              rm "$stderr"
+            else
+              error "mise standalone install requires curl or wget but neither is installed. Aborting."
+            fi
+          fi
+        }
+
+        # Downloads $1 into directory $2 and prints the path of the downloaded file.
+        # Returns non-zero if the download fails.
         download_file() {
           url="$1"
           download_dir="$2"
           filename="$(basename "$url")"
           file="$download_dir/$filename"
 
-          info "mise: installing mise..."
-
-          if command -v curl >/dev/null 2>&1; then
-            debug ">" curl -#fLo "$file" "$url"
-            curl -#fLo "$file" "$url"
-          else
-            if command -v wget >/dev/null 2>&1; then
-              debug ">" wget -qO "$file" "$url"
-              stderr=$(mktemp)
-              wget -O "$file" "$url" >"$stderr" 2>&1 || error "wget failed: $(cat "$stderr")"
-              rm "$stderr"
-            else
-              error "mise standalone install requires curl or wget but neither is installed. Aborting."
-            fi
-          fi
-
+          retry_fetch "$url" download_file_once "$url" "$file" || return 1
           echo "$file"
         }
 
+        # Prints the version of an installed mise binary (the first field of
+        # `mise version`, e.g. "2025.6.0"), with any leading "v" stripped. Prints
+        # nothing if the binary is missing or fails to report a version.
+        installed_mise_version() {
+          bin="$1"
+          if [ -x "$bin" ]; then
+            installed_version="$("$bin" version 2>/dev/null | head -n1 | cut -d' ' -f1)"
+            echo "${installed_version#v}"
+          fi
+        }
+
+        # Keep bootstrap dependencies to POSIX sh/awk and curl or wget. The native CLI
+        # additionally supports calendar durations and absolute cutoff dates.
+        release_age_cutoff() {
+          awk -v age="$1" -v now="$(date +%s)" 'BEGIN {
+            if (age !~ /^[0-9]+[smhdw]$/) exit 1
+            unit = substr(age, length(age)); value = substr(age, 1, length(age)-1)
+            seconds = (unit == "s" ? 1 : unit == "m" ? 60 : unit == "h" ? 3600 : unit == "d" ? 86400 : 604800)
+            printf "%.0f\n", now - value * seconds
+          }'
+        }
+
+        select_release() {
+          awk -v cutoff="$1" '
+            NF != 2 || $1 !~ /^v[0-9]+\.[0-9]+\.[0-9]+$/ || $2 !~ /^[0-9]+$/ { invalid = 1; next }
+            $2 <= cutoff {
+              split(substr($1, 2), v, ".")
+              if (!selected || v[1]+0 > year || (v[1]+0 == year && v[2]+0 > month) || (v[1]+0 == year && v[2]+0 == month && v[3]+0 > patch)) {
+                selected = substr($1, 2); year = v[1]+0; month = v[2]+0; patch = v[3]+0
+              }
+            }
+            END { if (invalid || !selected) exit 1; print selected }
+          '
+        }
+
+        resolve_release() {
+          if [ -n "${MISE_VERSION:-}" ]; then
+            printf '%s\n' "${MISE_VERSION#v}"
+            return
+          fi
+          age="${MISE_SELF_UPDATE_MINIMUM_RELEASE_AGE-${MISE_MINIMUM_RELEASE_AGE-24h}}"
+          cutoff=$(release_age_cutoff "$age") || error "invalid minimum release age: $age (use an integer with s, m, h, d, or w)"
+          if command -v curl >/dev/null 2>&1; then
+            index=$(curl -fsSL https://mise.jdx.dev/releases.tsv) || error "could not fetch mise release index"
+          elif command -v wget >/dev/null 2>&1; then
+            index=$(wget -qO- https://mise.jdx.dev/releases.tsv) || error "could not fetch mise release index"
+          else
+            error "mise install requires curl or wget"
+          fi
+          selected=$(printf '%s\n' "$index" | select_release "$cutoff") || error "no eligible mise release or invalid release index; lower MISE_SELF_UPDATE_MINIMUM_RELEASE_AGE or set MISE_VERSION"
+          info "mise: selected $selected (minimum release age: $age)"
+          printf '%s\n' "$selected"
+        }
+
         install_mise() {
-          version="${MISE_VERSION:-v2026.6.12}"
+          version="$(resolve_release)"
           version="${version#v}"
-          current_version="v2026.6.12"
+          current_version="v2026.12.7"
           current_version="${current_version#v}"
           os="${MISE_INSTALL_OS:-$(get_os)}"
           arch="${MISE_INSTALL_ARCH:-$(get_arch)}"
@@ -276,20 +423,68 @@ __mise_bootstrap() {
           install_path="${MISE_INSTALL_PATH:-$HOME/.local/bin/mise}"
           install_dir="$(dirname "$install_path")"
           install_from_github="${MISE_INSTALL_FROM_GITHUB:-}"
-          if [ "$version" != "$current_version" ] || [ "$install_from_github" = "1" ] || [ "$install_from_github" = "true" ]; then
-            tarball_url="https://github.com/jdx/mise/releases/download/v${version}/mise-v${version}-${os}-${arch}.${ext}"
-          elif [ -n "${MISE_TARBALL_URL-}" ]; then
-            tarball_url="$MISE_TARBALL_URL"
-          else
-            tarball_url="https://mise.en.dev/v${version}/mise-v${version}-${os}-${arch}.${ext}"
+
+          # Keep a newer manually installed release when resolving an unpinned install.
+          if [ -z "${MISE_VERSION:-}" ] && [ -x "$install_path" ]; then
+            existing_version="$(installed_mise_version "$install_path")"
+            [ -n "$existing_version" ] || error "cannot compare installed mise version; set MISE_VERSION explicitly"
+            if [ -n "$existing_version" ]; then
+              compare_version="${existing_version%-DEBUG}"
+              newest=$(printf 'v%s 0\nv%s 0\n' "$compare_version" "$version" | select_release 0) || error "cannot compare installed mise version; set MISE_VERSION explicitly"
+              if [ "$newest" = "$compare_version" ]; then
+                info "mise: $install_path is already at $existing_version, keeping installed version"
+                return 0
+              fi
+            fi
           fi
 
+          # Opt-in: skip the download/install if the binary already at the install
+          # path matches the requested version. Only the install path is checked (not
+          # the wider PATH) so that skipping never leaves install_path missing.
+          skip_if_exists="${MISE_INSTALL_SKIP_IF_EXISTS-}"
+          if [ "$skip_if_exists" = "1" ] || [ "$skip_if_exists" = "true" ]; then
+            if [ -x "$install_path" ]; then
+              existing_version="$(installed_mise_version "$install_path")"
+              if [ -n "$existing_version" ] && [ "$existing_version" = "$version" ]; then
+                info "mise: $install_path is already at version $version, skipping install"
+                return 0
+              fi
+            fi
+          fi
+          # Download from mise.jdx.dev first and fall back to GitHub Releases when that
+          # fails, for example because mise.jdx.dev no longer hosts an older release.
+          # The checksum never comes from mise.jdx.dev: it is embedded in this script
+          # for the built-in version and read from GitHub Releases for any other.
+          asset="mise-v${version}-${os}-${arch}.${ext}"
+          github_url="$(github_release_url "$version")/$asset"
+          if [ "$install_from_github" = "1" ] || [ "$install_from_github" = "true" ]; then
+            tarball_url="$github_url"
+            fallback_url=""
+          elif [ "$version" = "$current_version" ] && [ -n "${MISE_TARBALL_URL-}" ]; then
+            tarball_url="$MISE_TARBALL_URL"
+            fallback_url=""
+          else
+            tarball_url="$(mirror_release_url "$version")/$asset"
+            fallback_url="$github_url"
+          fi
+
+          info "mise: installing mise..."
           download_dir="$(mktemp -d)"
-          cache_file=$(download_file "$tarball_url" "$download_dir")
+          if ! cache_file=$(download_file "$tarball_url" "$download_dir"); then
+            [ -n "$fallback_url" ] || error "mise: failed to download $tarball_url"
+            info "mise: could not download from mise.jdx.dev, trying GitHub Releases"
+            cache_file=$(download_file "$fallback_url" "$download_dir") || error "mise: failed to download $fallback_url"
+          fi
           debug "mise-setup: tarball=$cache_file"
 
           debug "validating checksum"
-          cd "$(dirname "$cache_file")" && get_checksum "$version" "$os" "$arch" "$ext" | "$(shasum_bin)" -c >/dev/null
+          # Never extract an archive without a checksum for exactly that file: an empty
+          # or unrelated line must not reach `shasum -c`, whose handling of it varies.
+          cache_name="$(basename "$cache_file")"
+          checksum="$(get_checksum "$version" "$os" "$arch" "$ext" | select_checksum "$cache_name")"
+          [ -n "$checksum" ] || error "mise: no checksum found for $cache_name, refusing to install it unverified"
+          cd "$(dirname "$cache_file")"
+          printf '%s\n' "$checksum" | "$(shasum_bin)" -c >/dev/null || error "mise: checksum mismatch for $cache_name"
 
           # extract tarball
           if [ -d "$install_path" ]; then
@@ -300,9 +495,13 @@ __mise_bootstrap() {
           extract_dir="$(mktemp -d)"
           cd "$extract_dir"
           if [ "$ext" = "tar.zst" ] && ! tar_supports_zstd; then
-            zstd -d -c "$cache_file" | tar -xf -
+            zstd -d -c "$cache_file" | tar --no-same-owner -xf -
           else
-            tar -xf "$cache_file"
+            tar --no-same-owner -xf "$cache_file"
+          fi
+          if [ "$(id -u)" = "0" ]; then
+            chown 0:0 mise/bin/mise
+            chmod 755 mise/bin/mise
           fi
           mv mise/bin/mise "$install_path"
 
@@ -348,7 +547,9 @@ __mise_bootstrap() {
         cd -- "$initial_working_dir"
     }
     local MISE_INSTALL_HELP=0
-    test -f "$MISE_INSTALL_PATH" || install
+    # The installer resolves its own version and would otherwise write whatever release it picks
+    # under the pinned name. A prefix assignment is visible to the installer and gone after it.
+    test -f "$MISE_INSTALL_PATH" || MISE_VERSION="v$mise_version" install
 }
 __mise_bootstrap
 exec -a "$0" "$MISE_INSTALL_PATH" "$@"

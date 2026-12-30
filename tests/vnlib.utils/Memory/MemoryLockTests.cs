@@ -37,20 +37,35 @@ namespace VNLib.Utils.Memory.Tests
     {
         private const int TEST_BLOCK_SIZE = 4096; // Typical page size
 
+        /// <summary>
+        /// Ensures that the MemoryLockSupported value is true on supported
+        /// platforms and false otherwise.
+        /// </summary>
         [TestMethod]
-        public void LockMemoryNintAddrTest()
+        public void LockMemory_IsSupported_OnSupportedPlatforms()
         {
             // Only run on supported platforms
-            if (!OperatingSystem.IsWindows() && !OperatingSystem.IsLinux())
+            if (OperatingSystem.IsWindows() || OperatingSystem.IsLinux())
             {
-                Assert.Inconclusive("Test only runs on Windows or Linux");
-                return;
+                Assert.IsTrue(MemoryUtil.MemoryLockSupported);
             }
+            else
+            {
+                Assert.IsFalse(MemoryUtil.MemoryLockSupported);
+            }           
+        }
 
+        // Compatibility is ensured by MemoryUtil.MemoryLockSupported, the above
+        // test ensures platform compat
+#pragma warning disable CA1416 // Validate platform compatibility
+
+        [TestMethod]
+        [MemberCondition(typeof(MemoryUtil), nameof(MemoryUtil.MemoryLockSupported), IgnoreMessage = "Mlock is not supported on current platform.")]
+        public void LockMemoryNintAddrTest()
+        {
             // Allocate a block of memory           
-            nint ptr = MemoryUtil.Shared.Alloc(TEST_BLOCK_SIZE, sizeof(byte), zero: true);
-         
-            // Should be able to lock on supported platforms
+            nint ptr = MemoryUtil.Shared.Alloc(TEST_BLOCK_SIZE, sizeof(byte), zero: true);           
+
             Assert.IsTrue(
                 MemoryUtil.LockMemory(ptr, TEST_BLOCK_SIZE), 
                 message: "Failed to lock memory region"
@@ -70,15 +85,9 @@ namespace VNLib.Utils.Memory.Tests
         }
 
         [TestMethod]
+        [MemberCondition(typeof(MemoryUtil), nameof(MemoryUtil.MemoryLockSupported), IgnoreMessage = "Mlock is not supported on current platform.")]
         public void LockMemoryHandleTest()
-        {
-            // Only run on supported platforms
-            if (!OperatingSystem.IsWindows() && !OperatingSystem.IsLinux())
-            {
-                Assert.Inconclusive("Test only runs on Windows or Linux");
-                return;
-            }
-
+        {           
             // Allocate memory using a MemoryHandle
             using MemoryHandle<byte> handle = MemoryUtil.Shared.Alloc<byte>(TEST_BLOCK_SIZE, zero: true);
 
@@ -95,15 +104,9 @@ namespace VNLib.Utils.Memory.Tests
         }
 
         [TestMethod]
+        [MemberCondition(typeof(MemoryUtil), nameof(MemoryUtil.MemoryLockSupported), IgnoreMessage = "Mlock is not supported on current platform.")]
         public void LockMemoryHandleRefTest()
         {
-            // Only run on supported platforms
-            if (!OperatingSystem.IsWindows() && !OperatingSystem.IsLinux())
-            {
-                Assert.Inconclusive("Test only runs on Windows or Linux");
-                return;
-            }
-
             // Pin an array to get a MemoryHandle
             byte[] buffer = new byte[TEST_BLOCK_SIZE];
             using MemoryHandle memHandle = MemoryUtil.PinArrayAndGetHandle(buffer, 0);
@@ -122,15 +125,9 @@ namespace VNLib.Utils.Memory.Tests
         }
 
         [TestMethod]
+        [MemberCondition(typeof(MemoryUtil), nameof(MemoryUtil.MemoryLockSupported), IgnoreMessage = "Mlock is not supported on current platform.")]
         public void UnlockMemoryHandleRefTest()
         {
-            // Only run on supported platforms
-            if (!OperatingSystem.IsWindows() && !OperatingSystem.IsLinux())
-            {
-                Assert.Inconclusive("Test only runs on Windows or Linux");
-                return;
-            }
-
             // Pin an array to get a MemoryHandle
             byte[] buffer = new byte[TEST_BLOCK_SIZE];
             using MemoryHandle memHandle = MemoryUtil.PinArrayAndGetHandle(buffer, 0);
@@ -152,5 +149,6 @@ namespace VNLib.Utils.Memory.Tests
                 message: "Unlock memory operation via handle reference failed"
             );
         }
+#pragma warning restore CA1416 // Validate platform compatibility
     }
 }
