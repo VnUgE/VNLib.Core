@@ -251,10 +251,18 @@ namespace VNLib.Utils.Codecs
         /// </summary>
         /// <param name="binBuffer">The buffer to encode</param>
         /// <param name="includePadding">Should padding be included in the result</param>
-        /// <returns>The base32 encoded string representation of the specified buffer</returns>
+        /// <returns>
+        /// The base32 encoded string representation of the specified buffer, or an empty 
+        /// string if the input is empty.
+        /// </returns>
         /// <exception cref="InternalBufferTooSmallException"></exception>
         public static string Encode(ReadOnlySpan<byte> binBuffer, bool includePadding)
         {
+            if (binBuffer.IsEmpty)
+            {
+                return string.Empty;
+            }
+
             //Calculate the base32 entropy to alloc an appropriate buffer (minium buffer of 2 chars)
             int entropy = GetMaxBufferSize(binBuffer.Length);
 
