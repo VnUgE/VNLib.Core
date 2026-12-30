@@ -1,4 +1,4 @@
-﻿/*
+/*
 * Copyright (c) 2026 Vaughn Nugent
 * 
 * Library: VNLib
@@ -681,6 +681,12 @@ namespace VNLib.Plugins.Essentials.Extensions
 
             //Make sure the file is a json file
             if (file.ContentType != ContentType.Json)
+            {
+                return ValueTask.FromResult<T?>(default);
+            }
+
+            // No data to deserialize
+            if (file.Length == 0)
             {
                 return ValueTask.FromResult<T?>(default);
             }
