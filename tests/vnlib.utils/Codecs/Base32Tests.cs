@@ -22,18 +22,18 @@
 * along with VNLib.UtilsTests. If not, see http://www.gnu.org/licenses/.
 */
 
+using System;
 using System.Linq;
 using System.Text;
 
 using Microsoft.VisualStudio.TestTools.UnitTesting;
-
-using VNLib.Utils.Codecs;
 
 namespace VNLib.Utils.Codecs.Tests
 {
     [TestClass()]
     public class Base32Tests
     {
+
         [TestMethod()]
         public void Encode_Decode_RoundTrip_ProducesExpectedOutput()
         {
@@ -50,6 +50,52 @@ namespace VNLib.Utils.Codecs.Tests
             // Re-encode the raw bytes and confirm output matches   
             string toString = Base32.Encode(rawBytes, includePadding: true);
             Assert.AreEqual(base32Encoded, toString, ignoreCase: false);
+        }
+
+        static readonly string[] Rfc4648VectorPlaintext = [
+            "",
+            "f",
+            "fo",
+            "foo",
+            "foob",
+            "fooba",
+            "foobar"
+        ];
+
+        static readonly string[] Rfc4648VectorEncoded = [
+            "",
+            "MY======",
+            "MZXQ====",
+            "MZXW6===",
+            "MZXW6YQ=",
+            "MZXW6YTB",
+            "MZXW6YTBOI======"
+        ];
+
+        [TestMethod()]
+        public void Encode_Rfc4648_Vectors()
+        {
+            for (int i = 0; i < Rfc4648VectorPlaintext.Length; i++)
+            {
+                byte[] plain = Encoding.UTF8.GetBytes(Rfc4648VectorPlaintext[i]);
+                string encoded = Base32.Encode(plain, includePadding: true);
+
+                // encoded string should match
+                Assert.AreEqual(Rfc4648VectorEncoded[i], encoded);
+            }
+        }
+
+        [TestMethod()]
+        public void Decode_Rfc4648_Vectors()
+        {
+            for (int i = 0; i < Rfc4648VectorPlaintext.Length; i++)
+            {               
+                byte[] plain = Encoding.UTF8.GetBytes(Rfc4648VectorPlaintext[i]);
+                byte[] decoded = Base32.Decode(Rfc4648VectorEncoded[i]) ?? [];
+
+                // Decoded binary should match
+                Assert.AreSequenceEqual(plain, decoded);               
+            }
         }
     }
 }
